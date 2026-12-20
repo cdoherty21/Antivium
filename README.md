@@ -27,6 +27,23 @@ The colony runs at desk-display pace while its tab is visible and unpaused.
 Watch for soil and seed trips first, then check back hours later for changes
 to the nest. There is no catch-up or fast-forward. See [nest behavior](docs/nest-behavior.md).
 
+## A finished nest
+
+Tunnels grow only inside the soil visible on the Home view of the screen the
+colony runs on. When no new branch fits, the nest is complete and stops
+expanding; Settings shows it as "complete". A finished colony keeps living:
+foraging, brood care, undertaking, occasional rain showers that cave in a
+tunnel end for workers to re-dig, and slow widening of rooms where the soil
+allows. Each colony's seed gives it its own layout and its own lean toward
+broad or deep. Older saves that already spread past Home keep their tunnels
+but grow no further out.
+
+## Saving and backups
+
+The colony saves every three minutes and whenever the page is hidden or
+closed, to spare Raspberry Pi SD cards. Settings > Backup exports the colony
+as a JSON file and imports one back.
+
 ## Biology
 
 Workers eat, age and die; the living carry the dead to a refuse pile on the
@@ -38,7 +55,8 @@ stop raising larvae, and lose workers. See [nest behavior](docs/nest-behavior.md
 ## Raspberry Pi
 
 Ant poses are drawn once and reused, the soil texture is cached, and the
-default Pi saver mode caps drawing at 30 fps. On a desktop CPU a frame with 80
+default Pi saver mode caps drawing at 30 fps. Because the nest stops growing,
+planning, drawing and saving costs stay bounded however long it runs. On a desktop CPU a frame with 80
 workers fell from about 11 ms to about 0.5 ms. Brand variants are small cropped
 PNGs (≈230 KB total, down from 1.07 MB). Physical Pi hardware is still untested.
 

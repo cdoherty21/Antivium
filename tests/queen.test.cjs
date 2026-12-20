@@ -47,11 +47,14 @@ test('shared plan builds several named rooms without duplicate claims or disconn
  JSON.stringify({rooms,distinct:new Set(c.rooms).size===c.rooms.length,connected:A.map.every((p,i)=>p.parent===null||p.parent<i),workers:A.ants.length,soil:A.piles.length,locked:!c.unlocked,depth:bounds.bottom,food:c.pantries.some(i=>A.map[i].seeds>0),stage:c.stage})`));
  assert.ok(r.connected&&r.distinct&&r.soil>0&&r.food);
  assert.ok(r.rooms.includes('nursery')&&r.rooms.includes('pantry')&&r.rooms.includes('spoil')&&r.rooms.includes('rest'));
- assert.ok(r.stage>=3);assert.ok(!r.locked);
+ // New colonies grow only inside the visible Home area, so zoom stays locked.
+ assert.ok(r.stage>=3);assert.ok(r.locked);
 });
 test('overview encompasses excavation, pan is bounded, and Home returns to exact original camera',()=>{
  const {run}=sim(42,390,844);
  const result=JSON.parse(run(`N=8;create();const h={...cam};for(let i=0;i<32000;i++)stepColony(.07);
+ // An older save that already outgrew Home: a tunnel past the right edge.
+ A.map.push({x:1.6,y:.9,parent:A.map.length-1,r:8,kind:'tunnel'});terrain();
  fitView();const ee=frameEdges(),fits=ee.bottom>=bounds.bottom&&ee.left<=bounds.left&&ee.right>=bounds.right;
  cam.y=1e6;clampView();const clamped=cam.y<1e6;resetView();
  JSON.stringify({fits,clamped,home:cam.x===h.x&&cam.y===h.y&&cam.z===h.z,unlocked:A.colony.unlocked})`));
@@ -200,7 +203,7 @@ test('the dig planner aims about as many tunnels down as sideways, with each nes
   const map=[{x:.5,y:0,parent:null,r:7}],c=P.newPlan(0);
   for(let g=0;c.stage<25&&g<4000;g++){P.advance(c,map,seed*7919,{food:0});for(const j of c.jobs){const par=j.parent==='anchor'?c.anchor:c.jobs[j.parent].done;if(j.done===undefined&&par!==undefined){j.claim=1;P.excavate(c,map,j,par,1)}}}
   for(const p of map.slice(1)){const q=map[p.parent];all++;if(Math.abs((p.y-q.y)*312)>Math.abs((p.x-q.x)*540))down++}
-  shapes.push(map.length+':'+Math.round(Math.max(...map.map(p=>p.y))*312));
+  shapes.push(map.map(p=>Math.round(p.x*540)+','+Math.round(p.y*312)).join(';'));
  }
  assert.ok(down/all>.35&&down/all<.65,'downward share '+(down/all).toFixed(2));
  assert.equal(new Set(shapes).size,shapes.length);

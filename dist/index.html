@@ -44,6 +44,7 @@
 <h3>Colony</h3><dl id=stats></dl>
 <h3>Display</h3><button id=fps class=wide aria-pressed=true>Pi saver · 30 fps</button>
 <h3>Save</h3><div class=grid><button id=save>Save now</button><button id=startmenu>Start menu</button></div>
+<h3>Backup</h3><div class=grid><button id=export>Export colony</button><button id=import>Import colony</button></div><input id=importfile type=file accept="application/json,.json" hidden>
 </div>
 <div id=page-controls class=page role=tabpanel aria-labelledby=tab-controls hidden>
 <h3>View</h3><div class=grid><button id=zoomout aria-label="Zoom out">− Zoom</button><button id=zoomin aria-label="Zoom in">+ Zoom</button><button id=overview>Overview</button><button id=home>Home</button></div>
@@ -63,7 +64,8 @@ for(let i=1;i<=10;i++){let btn=document.createElement('button');btn.textContent=
 function say(s){$('toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',2200)}
 function store(){if(!A)return;try{localStorage.setItem(key,JSON.stringify(A));return true}catch{say('Storage unavailable • session only')}}
 try{A=JSON.parse(localStorage.getItem(key));old=!!localStorage.getItem('antarium-v1');fpsCap=localStorage.getItem('antivium-fps')==='60'?60:30}catch{}
-setInterval(store,10000);onpagehide=store;document.onvisibilitychange=()=>{if(document.hidden)store()}
+// Saving rewrites the whole colony; every 3 minutes (plus on hide/close) spares SD cards.
+setInterval(store,180000);onpagehide=store;document.onvisibilitychange=()=>{if(document.hidden)store()}
 const rand=(lo,hi)=>lo+Math.random()*(hi-lo),clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
 function dot(g,x,y,s=1){g.fillRect(Math.round(x),Math.round(y),s,s)}
 function line(g,x,y,X,Z,w=1){let n=Math.ceil(Math.hypot(X-x,Z-y))||1;for(let i=0;i<=n;i++)dot(g,x+(X-x)*i/n,y+(Z-y)*i/n,w)}
@@ -243,10 +245,25 @@ $('create').onclick=()=>{if(A)dialog('<h2>Replace colony?</h2><p>Your current tu
 $('resume').onclick=run
 $('save').onclick=()=>{if(store())say('Saved in this browser')}
 $('startmenu').onclick=()=>{store();sheetOpen=false;menu=true;ui();size()}
+$('export').onclick=()=>{
+ store();const url=URL.createObjectURL(new Blob([JSON.stringify(A)],{type:'application/json'}))
+ const a=document.createElement('a');a.href=url;a.download='antivium-colony-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove()
+ setTimeout(()=>URL.revokeObjectURL(url),1000);say('Colony exported')
+}
+$('import').onclick=()=>$('importfile').click()
+$('importfile').onchange=async e=>{
+ const f=e.target.files?.[0];e.target.value='';if(!f)return
+ let data;try{data=JSON.parse(await f.text())}catch{return say('That file is not an ANTIVIUM colony')}
+ if(!data||!Array.isArray(data.map)||!Array.isArray(data.ants)||!Number.isFinite(data.seed)||!data.map[0])return say('That file is not an ANTIVIUM colony')
+ pendingImport=data
+ dialog('<h2>Replace colony?</h2><p>Your current colony will be replaced by the imported one.</p><button class=black onclick="dlg.close();acceptImport()">Import</button>')
+}
+let pendingImport=null
+function acceptImport(){if(!pendingImport)return;A=pendingImport;pendingImport=null;sheetOpen=false;run();say('Colony imported')}
 $('fps').onclick=()=>{fpsCap=fpsCap===30?60:30;try{localStorage.setItem('antivium-fps',String(fpsCap))}catch{}renderSheet()}
 $('pause').onclick=()=>{paused=!paused;renderSheet();say(paused?'Colony paused':'Colony running')}
 $('feed').onclick=()=>{A.food=Math.min(A.food+10,50);say('Seeds added for the foragers')}
-$('rain').onclick=()=>{A.rain=90;say('Soil is moist')}
+$('rain').onclick=()=>{rainfall();say('Soil is moist')}
 $('hide').onclick=()=>{hidden=true;ui();say('Tap the colony to show the menu icon')}
 $('heat').onclick=()=>{A.bio.heat=!A.bio.heat;dirty=true;renderSheet();say(A.bio.heat?'Heat mat on · the deep nest warms':'Heat mat off')}
 view.onclick=e=>{
@@ -485,7 +502,11 @@ function die(u){
 function stepBiology(dt){
  const b=A.bio
  Bio.decayTrail(b.trail,dt)
- if(A.time>=b.nextSeed){if(A.food<50)A.food++;b.nextSeed=A.time+workRange(...BR.seedFallMinutes)*60}
+ // An occasional passing shower, every two to five days.
+ b.nextRain??=A.time+workRange(2,5)*CLOCK.day
+ if(A.time>=b.nextRain){rainfall();b.nextRain=A.time+workRange(2,5)*CLOCK.day}
+ // Extra seeds blow away once a dozen lie uncollected at the entrance.
+ if(A.time>=b.nextSeed){if(A.food<12)A.food++;b.nextSeed=A.time+workRange(...BR.seedFallMinutes)*60}
  // Workers share food mouth to mouth; the colony draws on its stores to keep crops topped up.
  const nl=larvae(),cap=Bio.cropCapacity(A.ants.length,nl)
  while(b.crop<cap*.6&&takeSeed())b.crop++
@@ -517,7 +538,7 @@ function colonyStats(){
  const stages={egg:0,larva:0,pupa:0};for(const e of A.eggs)stages[e.state==='stored'?P.broodStage(devOf(e)):'egg']++
  return [['Workers',A.ants.length+' · 1 queen'+(b.starve>0?' (not laying)':'')],
   ['Brood',stages.egg+' eggs · '+stages.larva+' larvae · '+stages.pupa+' pupae'],
-  ['Nest',(c?.rooms.length||0)+' rooms · '+A.map.length+' digs'],
+  ['Nest',(c?.rooms.length||0)+' rooms · '+A.map.length+' digs · '+(c?.mature?'complete':'growing')],
   ['Food',stored+' stored · '+A.food+' on surface'],['Condition',hunger()],
   ['Nursery',nestTemp().toFixed(1)+' °C'+(b.heat?' · heat mat on':'')],
   ['Clock',String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+' · '+(Bio.daylight(sec)?'day':'night')],
@@ -609,9 +630,16 @@ function matureBrood(){
  const p=A.map[q.room], worker=Math.max(-1,...A.ants.map((u,i)=>u.worker??i))+1;
  A.ants.push({x:p.x,y:p.y,root:0,node:q.room,worker,state:'ready',angle:0,step:0,v:workRange(23,35),born:A.time,life:A.bio?lifeFor():BR.workerLifeDays[0]*CLOCK.day});
 }
+// The Home view's visible soil, in planner coordinates. Growth stays inside it.
+function homeBox(){const h=P.home(VW,VH),hw=VW/(2*h.z),hh=VH/(2*h.z);return {left:h.x-hw+6,right:h.x+hw-6,bottom:h.y+hh-Y-6}}
+function rainfall(){
+ A.rain=90
+ // Wet soil sometimes slumps into a dead-end tunnel; workers re-dig it.
+ if(A.colony&&workRandom()<.5&&P.slump(A.colony,A.map,A.seed)!==null)dirty=true
+}
 function stepColony(dt){
  A.time+=dt;A.rain=Math.max(0,A.rain-dt);prepareColony();
- if(A.colony)P.advance(A.colony,A.map,A.seed,{food:A.food});
+ if(A.colony)P.advance(A.colony,A.map,A.seed,{food:A.food,time:A.time,box:homeBox()});
  tickQueen(dt);for(let u of A.ants)tick(u,dt);matureBrood();if(A.bio)stepBiology(dt)
 }
 let last=performance.now()

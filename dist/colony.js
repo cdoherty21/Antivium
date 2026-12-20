@@ -47,6 +47,10 @@
  }
  function grow(c,map,seed,env){
   const rand=()=>random(c,seed), range=(a,b)=>a+(b-a)*rand();
+  // Branches must stay inside the visible Home area so a finished nest fills
+  // the screen exactly, with nothing hidden past its edges.
+  const box=frame(env);
+  const inside=(X,Y,r)=>X-r>=box.left&&X+r<=box.right&&Y+r<=box.bottom;
 
   const frontier=c.frontier;
   const needsBrood=!c.rooms.some(i=>map[i].kind==='nursery');
@@ -89,7 +93,7 @@
    const X=x+length*(Math.cos(a)*.5+Math.cos(b)*.5);
    const Y=y+length*(Math.sin(a)*.5+Math.sin(b)*.5);
    const points=[[x+Math.cos(a)*length*.5,y+Math.sin(a)*length*.5],[X,Y]];
-   if(points[0][1]<14||Y<r+9||!clearRay(map,t.id,points,r))continue;
+   if(points[0][1]<14||Y<r+9||!inside(...points[0],8)||!inside(X,Y,r)||!clearRay(map,t.id,points,r))continue;
    const grewDown=Math.max(0,Y-deepest)/DEEP, grewOut=Math.max(0,left-X,X-right)/(W/2);
    const score=range(-1.1,1.1)+soil(seed,X,Y)*.9+
       lag*(grewDown-grewOut)*18+Math.min(60,vacancy(X,Y))*.03-
@@ -98,12 +102,15 @@
    if(!best||score>best.score)best={t,points,kind,r:Math.round(r),b,score};
   }
   if(!best){
-   // The lowest tip has untouched soil directly below it. A narrow escape
-   // shaft exposes a new frontier if all sampled branches were crowded out.
-   const t=frontier.reduce((a,b)=>map[a.id].y>=map[b.id].y?a:b);
-   const [x,y]=point(map[t.id]);
-   best={t,points:[[x,y+34],[x+range(-11,11),y+68]],kind:needsBrood?'nursery':'shaft',r:needsBrood?23:8,b:Math.PI/2};
+   // Nothing fit this time. Retry later from a fresh sample of older tunnels;
+   // after several misses in a row the colony has filled its frame.
+   c.misses=(c.misses||0)+1;c.retryAt=(env.time||0)+600;c.jobs=[];
+   if(c.misses>=6){c.mature=true;return;}
+   const pool=map.map((p,id)=>id).filter(id=>id!==c.root);
+   for(let k=0;k<12&&pool.length;k++){const id=pool.splice(Math.floor(rand()*pool.length),1)[0];if(!frontier.some(f=>f.id===id))frontier.push({id,angle:range(-.4,Math.PI+.4),uses:0});}
+   return;
   }
+  c.misses=0;
   const {t,points,kind,r,b}=best;
   c.sinceFork=(t.uses||0)>0?0:(c.sinceFork||0)+1;
   c.anchor=t.id;t.uses=(t.uses||0)+1;t.recent=0;
@@ -123,6 +130,38 @@
      ...(kind==='shaft'?{}:{height:Math.round(r*range(.66,.84)),shape:Math.floor(range(1,0x7fffffff))})});
   c.laid=true;
  }
+ function frame(env){
+  const b=env.box||{};
+  return {left:Math.max(4,b.left??0),right:Math.min(W-4,b.right??W),bottom:Math.min(DEEP-4,b.bottom??DEEP)};
+ }
+ // A mature colony stops adding tunnels. It still re-digs cave-ins and slowly
+ // widens rooms where the soil allows, one small job at a time.
+ function upkeep(c,map,seed,env){
+  const box=frame(env), kids=new Array(map.length).fill(0);
+  for(const p of map)if(Number.isInteger(p.parent))kids[p.parent]++;
+  const roomy=(i,r)=>{const [x,y]=point(map[i]);if(x-r<box.left||x+r>box.right||y+r>box.bottom||y-r<6)return false;
+   const gp=map[map[i].parent]?.parent;for(let k=0;k<map.length;k++){if(k===i||k===map[i].parent||k===gp||map[k].parent===i)continue;const [ax,ay]=point(map[k]);if(Math.hypot(ax-x,ay-y)<r+(map[k].r||7)+3)return false}return true};
+  let target=map.findIndex(p=>p.slump),r=target>=0?map[target].slump:0;
+  if(target<0){
+   const rooms=c.rooms.filter(i=>map[i]&&map[i].r<28&&roomy(i,map[i].r+1));
+   if(rooms.length){target=rooms[Math.floor(random(c,seed)*rooms.length)];r=map[target].r+1;}
+  }
+  if(target<0||c.mature)c.retryAt=(env.time||0)+(c.mature?(4+8*random(c,seed))*3600:600);
+  if(target<0)return;
+  c.anchor=target;
+  c.jobs=[{x:map[target].x,y:map[target].y,parent:'anchor',key:0,r,enlarge:target,kind:map[target].kind==='tunnel'?undefined:map[target].kind,activity:0}];
+ }
+ function slump(c,map,rand){
+  // Rain softens the soil: one dead-end tunnel partly caves in.
+  const kids=new Array(map.length).fill(0);for(const p of map)if(Number.isInteger(p.parent))kids[p.parent]++;
+  // Prefer dead ends; otherwise any passage segment (rooms are left intact).
+  const open=map.map((p,i)=>i).filter(i=>i!==c.root&&!map[i].slump&&['tunnel','shaft'].includes(map[i].kind??'tunnel')&&map[i].y>.08);
+  const leaves=open.filter(i=>!kids[i]),ends=leaves.length?leaves:open;
+  if(!ends.length)return null;
+  const i=ends[Math.floor(rand()*ends.length)],p=map[i];
+  p.slump=p.r;p.r=Math.max(3,Math.round(p.r*.45));
+  return i;
+ }
  function pickJob(c,map,node,worker){
   let best=null, score=Infinity;
   for(const j of c.jobs){
@@ -138,6 +177,11 @@
  }
  function excavate(c,map,job,parent,worker){
   if(job.claim!==worker||job.done!==undefined)return null;
+  if(job.enlarge!==undefined){
+   const p=map[job.enlarge];p.r=job.r;delete p.slump;if(p.height)p.height=Math.round(job.r*.75);
+   job.done=job.enlarge;delete job.claim;if(!job.hauled)c.spoil.push({node:job.enlarge});
+   return {p,index:job.enlarge};
+  }
   const p={x:job.x,y:job.y,parent,r:job.r,kind:job.kind??'tunnel',...(job.height?{height:job.height,shape:job.shape}:{})};
   const index=map.push(p)-1;
   job.done=index;delete job.claim;
@@ -169,14 +213,19 @@
   }
   if(!c.jobs.every(j=>j.done!==undefined))return;
   const end=c.jobs.at(-1);
-  c.stage++;c.lastTip=end.done;
-  c.frontier.push({id:end.done,angle:end.angle,recent:3});
-  // Keep recent branches and the deepest tip available, not an ever-growing
-  // list of exhausted sites.
-  if(c.frontier.length>18){
-   const down=c.frontier.reduce((a,b)=>map[a.id].y>=map[b.id].y?a:b);
-   c.frontier=[...new Set([down,...c.frontier.slice(-16)])];
+  if(end&&end.enlarge===undefined&&!end.counted){
+   end.counted=true;c.stage++;c.lastTip=end.done;
+   c.frontier.push({id:end.done,angle:end.angle,recent:3});
+   // Keep recent branches and the deepest tip available, not an ever-growing
+   // list of exhausted sites.
+   if(c.frontier.length>18){
+    const down=c.frontier.reduce((a,b)=>map[a.id].y>=map[b.id].y?a:b);
+    c.frontier=[...new Set([down,...c.frontier.slice(-16)])];
+   }
   }
+  if((c.retryAt||0)>(env.time||0))return;
+  // Cave-ins are re-dug before new soil is opened.
+  if(c.mature||map.some(p=>p.slump)){upkeep(c,map,seed,env);return;}
   grow(c,map,seed,env);
  }
  function fit(bounds,vw,vh,base){
@@ -184,5 +233,5 @@
   return Math.min(base,vw/spanX,vh/spanY);
  }
  function home(vw,vh){return {x:W/2,y:(GROUND+DEEP)/2,z:Math.max(vw/W,vh/(GROUND+DEEP))};}
- globalThis.ColonyPlan=Object.freeze({W,GROUND,DEEP,CLOCK,scoopSeconds,pelletCount,broodStage,newPlan,advance,pickJob,excavate,fit,home});
+ globalThis.ColonyPlan=Object.freeze({W,GROUND,DEEP,CLOCK,scoopSeconds,pelletCount,broodStage,newPlan,advance,pickJob,excavate,fit,home,slump:(c,map,seed)=>slump(c,map,()=>random(c,seed))});
 })();
