@@ -1,0 +1,156 @@
+{
+  "antivium-p4-face-shell-white.stl": {
+    "triangles": 3770,
+    "solid_volume_cm3": 311.0,
+    "material": "White PLA/PETG, print 2 (front + rear)",
+    "quantity": 2
+  },
+  "antivium-p4-face-shell-logo-black.stl": {
+    "triangles": 1312,
+    "solid_volume_cm3": 0.4,
+    "material": "Black PLA/PETG, same plate & origin as the shell, print 2",
+    "quantity": 2
+  },
+  "antivium-p4-core-frame.stl": {
+    "triangles": 9464,
+    "solid_volume_cm3": 432.6,
+    "material": "White PLA/PETG",
+    "quantity": 1
+  },
+  "_harness_cut_list": [
+    {
+      "wire": "Front +5V/GND: hub F- -> front pin 35",
+      "colour": "black",
+      "gauge": "22 AWG",
+      "route_mm": 126,
+      "cut_mm": 170
+    },
+    {
+      "wire": "Front +5V/GND: hub F+a -> front pin 37",
+      "colour": "red",
+      "gauge": "22 AWG",
+      "route_mm": 126,
+      "cut_mm": 170
+    },
+    {
+      "wire": "Front +5V/GND: hub F+b -> front pin 39",
+      "colour": "red",
+      "gauge": "22 AWG",
+      "route_mm": 123,
+      "cut_mm": 170
+    },
+    {
+      "wire": "Rear +5V/GND: hub R- -> rear pin 35",
+      "colour": "black",
+      "gauge": "22 AWG",
+      "route_mm": 183,
+      "cut_mm": 230
+    },
+    {
+      "wire": "Rear +5V/GND: hub R+a -> rear pin 37",
+      "colour": "red",
+      "gauge": "22 AWG",
+      "route_mm": 181,
+      "cut_mm": 230
+    },
+    {
+      "wire": "Rear +5V/GND: hub R+b -> rear pin 39",
+      "colour": "red",
+      "gauge": "22 AWG",
+      "route_mm": 179,
+      "cut_mm": 220
+    },
+    {
+      "wire": "UART TX(front GPIO22) -> RX(rear GPIO21)",
+      "colour": "yellow",
+      "gauge": "26 AWG",
+      "route_mm": 62,
+      "cut_mm": 110
+    },
+    {
+      "wire": "UART RX(front GPIO21) <- TX(rear GPIO22)",
+      "colour": "green",
+      "gauge": "26 AWG",
+      "route_mm": 62,
+      "cut_mm": 110
+    },
+    {
+      "wire": "sync GND front pin 21 - rear pin 21",
+      "colour": "black",
+      "gauge": "26 AWG",
+      "route_mm": 62,
+      "cut_mm": 110
+    }
+  ],
+  "_stability": {
+    "pivot_from_midplane_mm": 24.0,
+    "top_edge_height_mm": 222.0,
+    "screen_centre_height_mm": 101.2,
+    "with_ballast": {
+      "mass_g": 2413,
+      "com_height_mm": 102.8,
+      "tip_angle_deg": 13.1,
+      "push_to_tip_at_top_edge_N": 2.56,
+      "push_to_tip_at_screen_centre_N": 5.62
+    },
+    "without_ballast": {
+      "mass_g": 2099,
+      "com_height_mm": 116.0,
+      "tip_angle_deg": 11.7,
+      "push_to_tip_at_top_edge_N": 2.23,
+      "push_to_tip_at_screen_centre_N": 4.89
+    },
+    "items": [
+      {
+        "part": "Front shell",
+        "mass_g": 239,
+        "z_mm": 132.9
+      },
+      {
+        "part": "Rear shell",
+        "mass_g": 239,
+        "z_mm": 132.9
+      },
+      {
+        "part": "Core frame",
+        "mass_g": 333,
+        "z_mm": 145.3
+      },
+      {
+        "part": "Front logo inlay (black)",
+        "mass_g": 1,
+        "z_mm": 195.2
+      },
+      {
+        "part": "Rear logo inlay (black)",
+        "mass_g": 1,
+        "z_mm": 195.2
+      },
+      {
+        "part": "Front board (estimate)",
+        "mass_g": 600,
+        "z_mm": 101.2
+      },
+      {
+        "part": "Rear board (estimate)",
+        "mass_g": 600,
+        "z_mm": 101.2
+      },
+      {
+        "part": "Steel ballast",
+        "mass_g": 314,
+        "z_mm": 15.0
+      },
+      {
+        "part": "Magnets 32 x 1.8 g",
+        "mass_g": 58,
+        "z_mm": 152.0
+      },
+      {
+        "part": "Hub + harness",
+        "mass_g": 30,
+        "z_mm": 42.0
+      }
+    ]
+  }
+}

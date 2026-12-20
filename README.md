@@ -37,3 +37,7 @@ Raspberry Pi Touch Display 2 panels back to back in a white printed case, driven
 Raspberry Pi 5. The rear screen mirrors the front so the colony looks like it is behind glass.
 It includes blueprints (PDF/SVG), a wiring schematic, a Blender model, printable STLs and the
 generators.
+
+[`hardware/esp32-p4/`](hardware/esp32-p4/README.md) is a freestanding appliance version with no
+Pi and no OS: two Waveshare ESP32-P4 10.1" boards back to back in a 50 mm slab, powered by one
+USB-C cable, with its own schematic, blueprints, Blender model and stability estimate.

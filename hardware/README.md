@@ -6,6 +6,10 @@ panel shows ANTIVIUM. The rear panel shows the **mirror image**, so from behind 
 colony as if you were looking through glass. The ANTIVIUM logo is printed in black, flush,
 centred on the top border of **both** faces.
 
+> **Also see [`esp32-p4/`](esp32-p4/README.md):** a freestanding appliance edition with no base,
+> no Pi and no OS. Two Waveshare ESP32-P4 10.1" boards sit back to back in a 50 mm slab and run
+> on one USB-C cable.
+
 ![Hero render](renders/01-hero.png)
 
 | | |
