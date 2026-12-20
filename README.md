@@ -1,2 +1,25 @@
-# Antivium
-Virtual ant farm
+# ANTIVIUM
+
+A black-and-white digital ant habitat. The entire application and its approved
+artwork are in `dist/`; no CDN, online font, account, or API is needed for the
+local build.
+
+## Run offline
+
+From this folder run `python3 -m http.server 8765 --bind 127.0.0.1 --directory dist`
+on Raspberry Pi OS or Linux. On Windows use `py -m http.server 8765 --bind 127.0.0.1 --directory dist`.
+Open **http://127.0.0.1:8765/** in Chromium or another modern browser. Keep the
+terminal open while viewing. Use Chromium full screen for a desk display. Use
+the same browser profile and local address each time so your local save is
+available; the private hosted version's save remains on the hosted address.
+This build has not been performance-tested on physical Raspberry Pi hardware.
+
+## Artwork
+
+The start screen displays the approved PNG unchanged. Locally bundled SVG
+files provide white-on-transparent and black-on-transparent (inverted)
+versions, a wordmark crop, and a square app icon using only the original ant.
+Run `node scripts/brand-assets.cjs` to regenerate these variants from the
+approved file. The old internal save keys remain for compatibility.
+
+Run `node --test tests/*.test.cjs` to verify the application.
