@@ -14,6 +14,12 @@ the same browser profile and local address each time so your local save is
 available; the private hosted version's save remains on the hosted address.
 This build has not been performance-tested on physical Raspberry Pi hardware.
 
+## Colony pace
+
+The colony runs at desk-display pace while its tab is visible and unpaused.
+Watch for soil and seed trips first, then check back hours later for changes
+to the nest. There is no catch-up or fast-forward. See [nest behavior](docs/nest-behavior.md).
+
 ## Artwork
 
 The start screen displays the approved PNG unchanged. Locally bundled SVG

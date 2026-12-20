@@ -1,14 +1,18 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const psrc=fs.readFileSync('dist/colony.js','utf8');
 const qsrc=fs.readFileSync('dist/queen.js','utf8'),src=fs.readFileSync('dist/index.html','utf8').split('<script>').at(-1).split('</script>')[0];
-function sim(seed=10, width=870, height=600, save=null){
+function sim(seed=10, width=870, height=600, save=null, realPace=false){
  const draw=new Proxy({}, {get:(t,k)=>t[k]??(()=>{}),set:(t,k,v)=>(t[k]=v,true)});
  const element=()=>({children:[],getContext:()=>draw,addEventListener(){},append(x){this.children.push(x)},setAttribute(key,value){this[key]=value},focus(){this.focused=true}});
  const els={};const storage=new Map(save?[['antarium-mono-1',save]]:[]);
  const ctx=vm.createContext({document:{getElementById:id=>els[id]??(els[id]=element()),createElement:element,querySelector:id=>els[id]??(els[id]=element()),hidden:false},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval(){},clearTimeout(){},setTimeout(){},requestAnimationFrame(){},performance:{now:()=>0},innerWidth:width,innerHeight:height});
  const run=s=>vm.runInContext(s,ctx);
  run('let rng='+seed+'; Math.random=()=>((rng=Math.imul(1664525,rng)+1013904223|0)>>>0)/4294967296');
- run(qsrc);run(psrc);run(src);
+ run(qsrc);
+ // Existing routing and animation tests exercise full sequences with shorter
+ // durations. Real-clock tests below execute the unmodified production scripts.
+ run(realPace?psrc:psrc.replace('scoopMin:65,scoopMax:135,eggRest:20*60','scoopMin:.17,scoopMax:.3,eggRest:12').replace(/function pelletCount\(job\)\{[^}]+\}/,'function pelletCount(job){return 1;}'));
+ run(realPace?src:src.replace("q.state='orient';q.wait=90","q.state='orient';q.wait=3"));
  return {run, save:()=>storage.get('antarium-mono-1')};
 }
 test('routing stays on the connected tree and rejects disjoint roots',()=>{
@@ -56,7 +60,7 @@ test('shared plan builds several named rooms without duplicate claims or disconn
  JSON.stringify({rooms,distinct:new Set(c.rooms).size===c.rooms.length,connected:A.map.every((p,i)=>p.parent===null||p.parent<i),workers:A.ants.length,soil:A.piles.length,locked:!c.unlocked,depth:bounds.bottom,food:c.pantries.some(i=>A.map[i].seeds>0),stage:c.stage})`));
  assert.ok(r.connected&&r.distinct&&r.soil>0&&r.food);
  assert.ok(r.rooms.includes('nursery')&&r.rooms.includes('pantry')&&r.rooms.includes('spoil')&&r.rooms.includes('rest'));
- assert.ok(r.stage>=3);assert.ok(r.depth>400&&!r.locked);
+ assert.ok(r.stage>=3);assert.ok(!r.locked);
 });
 test('overview encompasses excavation, pan is bounded, and Home returns to exact original camera',()=>{
  const {run}=sim(42,390,844);
@@ -95,7 +99,7 @@ test('different seeds grow different connected topology, not mirrored copies of 
   assert.equal(n.graph.filter(x=>x===null).length,1);
   assert.ok(n.graph.every((p,i)=>i===0?p===null:Number.isInteger(p)&&p<i));
   assert.ok(n.rooms.some(p=>p[0]==='nursery')&&n.rooms.some(p=>p[0]==='pantry'));
-  assert.ok(n.forks>=3&&n.depth>1&&n.queue<12,JSON.stringify([n.forks,n.depth,n.queue]));
+  assert.ok(n.forks>=3&&n.depth>.46&&n.queue<12,JSON.stringify([n.forks,n.depth,n.queue]));
  }
 });
 test('saved work frontier repeats exactly after browser reload',()=>{
@@ -115,8 +119,7 @@ test('one compact disclosure hides both groups by default and reopens on demand'
  run("$('controls-toggle').onclick()");
  assert.equal(run("$('control-panel').hidden"),false);
  assert.equal(run("$('controls-toggle')['aria-expanded']"),'true');
- run("$('speed').onclick(); $('pause').onclick()");
- assert.equal(run("speed"),2);
+ run("$('pause').onclick()");
  assert.equal(run("paused"),true);
  assert.equal(run("$('control-panel').hidden"),false);
  run("document.onkeydown({key:'Escape',preventDefault(){}})");
@@ -129,4 +132,64 @@ test('one compact disclosure hides both groups by default and reopens on demand'
  run("view.onclick({})");
  assert.equal(run("$('controls').hidden"),false);
  assert.equal(run("$('control-panel').hidden"),true);
+});
+
+
+test('wall-clock pacing: busy in minutes, but ten workers cannot fill the original frame in an hour',()=>{
+ const {run}=sim(42,1024,600,null,true);
+ const stats=JSON.parse(run(`N=10;create();let haul=false;
+ for(let i=0;i<14400;i++){
+   stepColony(.25);haul ||= A.ants.some(a=>a.job?.type==='haul');
+ }
+ JSON.stringify({elapsed:A.time,haul,digs:A.map.length,rooms:A.colony.rooms.length,bottom:bounds.bottom,l:bounds.left,r:bounds.right})`));
+ assert.equal(stats.elapsed,3600);
+ assert.ok(stats.haul&&stats.digs>1&&stats.digs<=8,JSON.stringify(stats));
+ assert.ok(stats.rooms<=1&&stats.l===0&&stats.r===540&&stats.bottom===400,JSON.stringify(stats));
+});
+
+test('a legacy job in progress keeps its tunnel and converts the next scoop to real timing',()=>{
+ const before=sim(42);before.run("create();for(let i=0;i<500;i++)stepColony(.05);store()");
+ const raw=JSON.parse(before.save());
+ const after=sim(42,1024,600,JSON.stringify(raw),true);
+ after.run('run();store()');
+ assert.deepEqual(JSON.parse(after.save()).map,raw.map);
+ after.run(`let j={wait:.2};claimScooping(j,.25);if(!j.pelletPace||j.wait<64)throw Error('instant legacy scoop');`);
+});
+
+test('brood develops through egg, larva and pupa over weeks; an adult hatches only once',()=>{
+ const {run}=sim(11,1024,600,null,true);
+ assert.equal(run("JSON.stringify([0,10,21,30,31].map(d=>P.broodStage(d*CLOCK.day)))"),'["egg","larva","pupa","pupa","adult"]');
+ const state=JSON.parse(run(`N=1;create(); A.map=[{x:.5,y:.3,r:26,parent:null,kind:'nursery'}]; A.queen.room=0;
+ A.eggs=[{id:1,state:'stored',storedAt:0}];
+ A.time=31*CLOCK.day-1;matureBrood();const before=A.ants.length;
+ A.time++;matureBrood();matureBrood();
+ JSON.stringify([before,A.ants.length,A.eggs.length,A.ants.at(-1).node])`));
+ assert.deepEqual(state,[1,2,0,0]);
+});
+
+test('early frontier usually expands sideways around a starter shaft across distinct seeds',()=>{
+ const choices=[42,99,120,177,1000,30000,83204,1234,92,80,20,33];
+ const samples=choices.map(seed=>JSON.parse(sim(seed).run(`
+  const map=[{x:.5,y:0,parent:null,r:7,kind:'entrance'}],c=P.newPlan(0);
+  for(let b=0;b<8;b++){
+   P.advance(c,map,${seed},{food:1});
+   while(c.jobs.some(j=>j.done===undefined)){const x=P.pickJob(c,map,0,0);P.excavate(c,map,x.j,x.parent,0);}
+  }
+  const x=map.map(p=>p.x*P.W), y=map.map(p=>p.y*P.DEEP);
+  JSON.stringify({width:Math.max(...x)-Math.min(...x),depth:Math.max(...y),both:Math.min(...x)<243&&Math.max(...x)>297});
+ `)));
+ assert.ok(samples.filter(x=>x.width>x.depth).length>=9,JSON.stringify(samples));
+ assert.ok(samples.filter(x=>x.both).length>=8,JSON.stringify(samples));
+});
+
+
+test('after six simulated hours a desk colony has branched much wider than it has dug deep',()=>{
+ const {run}=sim(42,1024,600,null,true);
+ const stats=JSON.parse(run(`N=10;create();
+ for(let i=0;i<86400;i++)stepColony(.25);
+ const xs=A.map.map(p=>p.x*P.W),ys=A.map.map(p=>p.y*P.DEEP);
+ JSON.stringify({width:Math.max(...xs)-Math.min(...xs),depth:Math.max(...ys),rooms:A.colony.rooms.length,
+  connected:A.map.every((p,i)=>i===0?p.parent===null:Number.isInteger(p.parent)&&p.parent<i)})
+ `));
+ assert.ok(stats.connected&&stats.rooms>=2&&stats.width>=stats.depth*1.6,JSON.stringify(stats));
 });
