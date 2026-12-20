@@ -1,0 +1,161 @@
+/* Shared excavation plans. Coordinates are in the original Home world's pixels. */
+(() => {
+ 'use strict';
+ const W=540, GROUND=88, DEEP=312, STEP=14;
+ const xy=(x,y)=>({x:x/W,y:y/DEEP});
+ function newPlan(root){return {root,stage:0,anchor:root,laid:false,jobs:[],spoil:[],pantries:[],dumps:[],rooms:[],unlocked:false};}
+ function route(map,from,to){return AntQueen.route(map,from,to);}
+ // A frontier grows in short bursts, not paired tiers. Published excavations
+ // remain a tree so workers and the queen can keep using their saved routes.
+ function random(c,seed){
+  let z=c.rng=((c.rng??(seed^0x28d56a31))+0x6d2b79f5)|0;
+  z=Math.imul(z^z>>>15,z|1);z^=z+Math.imul(z^z>>>7,z|61);
+  return ((z^z>>>14)>>>0)/4294967296;
+ }
+ const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
+ const point=p=>[p.x*W,p.y*DEEP];
+ function soil(seed,x,y){
+  // Smooth seed-specific bands of more/less workable soil.
+  return Math.sin(x*.031+y*.021+seed%79)*Math.cos(y*.048-x*.012+seed%41);
+ }
+ function clearRay(map,anchor,points,r){
+  let [px,py]=point(map[anchor]);
+  for(const [x,y] of points){
+   for(let i=0;i<map.length;i++){
+    if(i===anchor)continue;
+    const [ax,ay]=point(map[i]);
+    // Ignore the existing junction collar, but never intersect distant tunnels.
+    if(Math.hypot(ax-map[anchor].x*W,ay-map[anchor].y*DEEP)<17)continue;
+    const dx=x-px,dy=y-py,f=clamp(((ax-px)*dx+(ay-py)*dy)/(dx*dx+dy*dy||1),0,1);
+    const existing=map[i].r||7;
+    if(Math.hypot(ax-px-dx*f,ay-py-dy*f)<existing+9)return false;
+    if(Math.hypot(ax-points.at(-1)[0],ay-points.at(-1)[1])<existing+r+4)return false;
+   }
+   px=x;py=y;
+  }
+  return true;
+ }
+ function grow(c,map,seed,env){
+  const rand=()=>random(c,seed), range=(a,b)=>a+(b-a)*rand();
+  const depthBias=.57+range(0,.5);
+  const frontier=c.frontier;
+  const needsBrood=!c.rooms.some(i=>map[i].kind==='nursery');
+  const needsFood=!c.pantries.length||c.pantries.every(i=>(map[i].seeds||0)>=10);
+  const needsDump=!c.dumps.length&&c.stage>=3;
+  const deepest=Math.max(...frontier.map(t=>map[t.id].y));
+  const forkSites=frontier.filter(t=>t.id!==c.root&&t.id!==c.lastTip&&(t.uses||0)===1);
+  const wantsFork=forkSites.length>0&&(c.sinceFork>=3||rand()<.54);
+  let best=null;
+  for(let trial=0;trial<64;trial++){
+   const forking=wantsFork&&trial<48;
+   const sites=forking?forkSites:frontier;
+   if(trial===48&&best&&wantsFork)break;
+   const t=sites[Math.floor(rand()*sites.length)];
+   const [x,y]=point(map[t.id]);
+   const kind=needsBrood?'nursery':needsFood?'pantry':needsDump&&rand()<.65?'spoil':
+      rand()<.45?'shaft':rand()<.55?'rest':rand()<.5?'pantry':'spoil';
+   const r=kind==='nursery'?range(22,28):kind==='shaft'?range(7,9):range(12,22);
+   const a=t.id===c.root?range(.64,2.52):
+     forking?(rand()<.5?range(-.32,.67):range(2.47,3.46)):
+     trial%3===0?range(.14,3.0):clamp(t.angle+range(-1.28,1.28),-.43,Math.PI+.43);
+   const length=t.id===c.root?range(43,69):range(35,91);
+   const b=a+range(-.77,.77);
+   const X=x+length*(Math.cos(a)*.5+Math.cos(b)*.5);
+   const Y=y+length*(Math.sin(a)*.5+Math.sin(b)*.5);
+   const points=[[x+Math.cos(a)*length*.5,y+Math.sin(a)*length*.5],[X,Y]];
+   if(points[0][1]<14||Y<r+9||!clearRay(map,t.id,points,r))continue;
+   const score=range(-1.45,1.45)+soil(seed,X,Y)*.85+(Y-y)*.015+
+      (forking?0:(y-deepest*DEEP)*.006*depthBias)-(t.uses||0)*.6+
+      Math.min(1,(t.recent||0)*.25)+
+      (kind==='pantry'&&env.food>0?.55:0)+(kind==='spoil'&&c.spoil.length>5?.45:0);
+   if(!best||score>best.score)best={t,points,kind,r:Math.round(r),b,score};
+  }
+  if(!best){
+   // The lowest tip has untouched soil directly below it. A narrow escape
+   // shaft exposes a new frontier if all sampled branches were crowded out.
+   const t=frontier.reduce((a,b)=>map[a.id].y>=map[b.id].y?a:b);
+   const [x,y]=point(map[t.id]);
+   best={t,points:[[x,y+34],[x+range(-11,11),y+68]],kind:needsBrood?'nursery':'shaft',r:needsBrood?23:8,b:Math.PI/2};
+  }
+  const {t,points,kind,r,b}=best;
+  c.sinceFork=(t.uses||0)>0?0:(c.sinceFork||0)+1;
+  c.anchor=t.id;t.uses=(t.uses||0)+1;t.recent=0;
+  if(t.uses>=2)c.frontier=frontier.filter(v=>v!==t);
+  let [x,y]=point(map[t.id]),parent='anchor';
+  c.jobs=[];
+  for(const [X,Y] of points){
+   const n=Math.ceil(Math.hypot(X-x,Y-y)/STEP);
+   for(let k=1;k<=n;k++){
+    const key=c.jobs.length;
+    c.jobs.push({...xy(x+(X-x)*k/n,y+(Y-y)*k/n),parent,key,r:Math.round(range(6,9)),activity:0});
+    parent=key;
+   }
+   x=X;y=Y;
+  }
+  Object.assign(c.jobs.at(-1),{kind,r,angle:b,
+     ...(kind==='shaft'?{}:{height:Math.round(r*range(.66,.84)),shape:Math.floor(range(1,0x7fffffff))})});
+  c.laid=true;
+ }
+ function pickJob(c,map,node,worker){
+  let best=null, score=Infinity;
+  for(const j of c.jobs){
+   if(j.done!==undefined||j.claim!==undefined)continue;
+   const parent=j.parent==='anchor'?c.anchor:c.jobs[j.parent].done;
+   if(parent===undefined)continue;
+   const path=route(map,node,parent);if(path===null)continue;
+   const cost=path.length+(j.kind==='nursery'?-2:0)-Math.min(3,j.activity||0)*.4;
+   if(cost<score){score=cost;best={j,parent,path}}
+  }
+  if(best)best.j.claim=worker;
+  return best;
+ }
+ function excavate(c,map,job,parent,worker){
+  if(job.claim!==worker||job.done!==undefined)return null;
+  const p={x:job.x,y:job.y,parent,r:job.r,kind:job.kind??'tunnel',...(job.height?{height:job.height,shape:job.shape}:{})};
+  const index=map.push(p)-1;
+  job.done=index;delete job.claim;
+  if(c.strategy===2){
+   for(const j of c.jobs)if(j.parent===job.key)j.activity=(job.activity||0)*.45+1;
+  }
+  c.spoil.push({node:index});
+  if(job.kind&& !['hub','shaft'].includes(job.kind))c.rooms.push(index);
+  if(job.kind==='pantry')c.pantries.push(index);
+  if(job.kind==='spoil')c.dumps.push(index);
+  if(p.x*W-p.r<0||p.x*W+p.r>W||GROUND+p.y*DEEP+p.r>GROUND+DEEP)c.unlocked=true;
+  return {p,index};
+ }
+ function advance(c,map,seed,env={}){
+  if(c.strategy!==2){
+   // Finish any older plan already in progress, then switch without moving
+   // tunnels, brood, the queen, or invalidating workers' outstanding jobs.
+   if(c.jobs.some(j=>j.done===undefined)){
+    if(!c.legacyDraining){
+     c.legacyDraining=true;
+     for(const j of c.jobs)if(j.done===undefined)j.activity=0;
+    }
+    return;
+   }
+   c.strategy=2;
+   const candidates=[c.root,...c.rooms.slice(-8),...c.jobs.filter(j=>j.kind==='shaft').map(j=>j.done)];
+   c.frontier=[...new Set(candidates)].filter(i=>map[i]).map(id=>({id,angle:Math.PI/2,uses:0}));
+   grow(c,map,seed,env);return;
+  }
+  if(!c.jobs.every(j=>j.done!==undefined))return;
+  const end=c.jobs.at(-1);
+  c.stage++;c.lastTip=end.done;
+  c.frontier.push({id:end.done,angle:end.angle,recent:3});
+  // Keep recent branches and the deepest tip available, not an ever-growing
+  // list of exhausted sites.
+  if(c.frontier.length>18){
+   const down=c.frontier.reduce((a,b)=>map[a.id].y>=map[b.id].y?a:b);
+   c.frontier=[...new Set([down,...c.frontier.slice(-16)])];
+  }
+  grow(c,map,seed,env);
+ }
+ function fit(bounds,vw,vh,base){
+  const spanX=Math.max(W,bounds.right-bounds.left+48),spanY=Math.max(GROUND+DEEP,bounds.bottom+46);
+  return Math.min(base,vw/spanX,vh/spanY);
+ }
+ function home(vw,vh){return {x:W/2,y:(GROUND+DEEP)/2,z:Math.max(vw/W,vh/(GROUND+DEEP))};}
+ globalThis.ColonyPlan=Object.freeze({W,GROUND,DEEP,newPlan,advance,pickJob,excavate,fit,home});
+})();

@@ -1,0 +1,12 @@
+{
+  "id": "./",
+  "name": "ANTIVIUM",
+  "short_name": "ANTIVIUM",
+  "description": "A living digital ant habitat.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [{"src": "./brand/app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
+}

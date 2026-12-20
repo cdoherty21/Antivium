@@ -1,2 +1,0 @@
-# Antivium
-Virtual ant farm
