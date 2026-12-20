@@ -14,17 +14,40 @@ the same browser profile and local address each time so your local save is
 available; the private hosted version's save remains on the hosted address.
 This build has not been performance-tested on physical Raspberry Pi hardware.
 
+## Menu
+
+A faint ☰ icon in the top-right corner opens a full-screen menu with two
+pages, **Settings** (live colony stats, the Pi saver frame-rate switch, save
+and start menu) and **Controls** (zoom, Overview, Home, Feed, Rain, Heat mat,
+Pause, and hiding the icon itself). Press Escape or ✕ to close it.
+
 ## Colony pace
 
 The colony runs at desk-display pace while its tab is visible and unpaused.
 Watch for soil and seed trips first, then check back hours later for changes
 to the nest. There is no catch-up or fast-forward. See [nest behavior](docs/nest-behavior.md).
 
+## Biology
+
+Workers eat, age and die; the living carry the dead to a refuse pile on the
+surface. Seeds blow in on their own, and foragers fetch them by day, recruiting
+nestmates along a fading trail. Soil temperature follows this device's clock,
+and the optional heat mat speeds brood development. Unfed colonies go hungry,
+stop raising larvae, and lose workers. See [nest behavior](docs/nest-behavior.md#biology).
+
+## Raspberry Pi
+
+Ant poses are drawn once and reused, the soil texture is cached, and the
+default Pi saver mode caps drawing at 30 fps. On a desktop CPU a frame with 80
+workers fell from about 11 ms to about 0.5 ms. Brand variants are small cropped
+PNGs (≈230 KB total, down from 1.07 MB). Physical Pi hardware is still untested.
+
 ## Artwork
 
-The start screen displays the approved PNG unchanged. Locally bundled SVG
-files provide white-on-transparent and black-on-transparent (inverted)
-versions, a wordmark crop, and a square app icon using only the original ant.
+The start screen displays the approved PNG unchanged. Locally bundled PNG
+crops of those exact pixels provide white-on-transparent and
+black-on-transparent versions, a wordmark, and a square app icon using only
+the original ant.
 Run `node scripts/brand-assets.cjs` to regenerate these variants from the
 approved file. The old internal save keys remain for compatibility.
 

@@ -5,9 +5,16 @@ test('start-screen PNG is the exact approved file; each variant contains that sa
  const png=fs.readFileSync('dist/brand/antivium-approved.png');
  assert.equal(createHash('sha256').update(png).digest('hex'),'f027cc424fa15510da982db13c80db4c03442c224eb6af5a16f13f3c621a0634');
  assert.match(index,/<img[^>]+antivium-approved\.png[^>]+width=2172 height=724 alt="ANTIVIUM"/);
- for(const name of ['logo-white-transparent','logo-black-transparent','wordmark-black','app-icon']){
-  const svg=fs.readFileSync('dist/brand/'+name+'.svg','utf8');
-  assert.equal(svg.match(/href="data:image\/png;base64,([^"]+)/)[1],png.toString('base64'));
+ // Every variant is a crop of those exact pixels with luminance carried as opacity.
+ const {decode,luminance}=require('../scripts/png.cjs'),{VARIANTS,src}=require('../scripts/brand-assets.cjs');
+ for(const [name,{box:[x0,y0,w,h],ink,opaque}] of Object.entries(VARIANTS)){
+  const file=fs.readFileSync('dist/brand/'+name+'.png'),v=decode(file);
+  assert.deepEqual([v.width,v.height],[w,h],name);
+  assert.ok(file.length<100e3,name+' should stay small for the Pi');
+  for(let y=0;y<h;y+=3)for(let x=0;x<w;x+=3){
+   const i=((y0+y)*src.width+x0+x)*3,l=luminance(src.pixels[i],src.pixels[i+1],src.pixels[i+2]),o=(y*w+x)*v.channels;
+   if(opaque)assert.equal(v.pixels[o],l);else{assert.equal(v.pixels[o],ink);assert.equal(v.pixels[o+1],l)}
+  }
  }
 });
 test('branding metadata and all application dependencies use local files',()=>{
@@ -21,5 +28,5 @@ test('branding metadata and all application dependencies use local files',()=>{
  }
  const labels=index.replace(/antarium-mono-1|antarium-v1/g,'');
  assert.doesNotMatch(labels,/antarium/i);
- assert.match(index,/<div id=control-panel hidden>\s*<img[^>]+wordmark-black\.svg/);
+ assert.match(index,/<div id=page-settings[^>]*>\s*<img[^>]+wordmark-black\.png/);
 });

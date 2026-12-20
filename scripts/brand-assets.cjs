@@ -1,17 +1,25 @@
-// Package the approved bitmap unchanged and derive SVG treatments without redrawing it.
+// Package the approved bitmap unchanged and derive small cropped PNG treatments
+// from its exact pixels (luminance becomes opacity), without redrawing anything.
+// Each variant used to embed the whole 200 KB original; crops keep Pi loads light.
 const fs = require('node:fs');
 const path = require('node:path');
+const {decode, encode, luminance} = require('./png.cjs');
 const dir = path.resolve(__dirname, '../dist/brand');
-const png = fs.readFileSync(path.join(dir, 'antivium-approved.png'));
-const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
-if (w !== 2172 || h !== 724) throw new Error('Unexpected approved art dimensions; review crop coordinates');
-const image = '<image width="'+w+'" height="'+h+'" image-rendering="pixelated" href="data:image/png;base64,'+png.toString('base64')+'"/>';
-function render(name, viewBox, color, background) {
-  const [x,y,width,height] = viewBox;
-  const box = 'x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'"';
-  fs.writeFileSync(path.join(dir,name+'.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+viewBox.join(' ')+'" width="'+width+'" height="'+height+'"><defs><mask id="art" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" '+box+' style="mask-type:luminance"><g style="color-interpolation-filters:sRGB">'+image+'</g></mask></defs>'+(background ? '<rect '+box+' fill="'+background+'"/>' : '')+'<rect '+box+' fill="'+color+'" mask="url(#art)"/></svg>\n');
+const src = decode(fs.readFileSync(path.join(dir, 'antivium-approved.png')));
+if (src.width !== 2172 || src.height !== 724) throw new Error('Unexpected approved art dimensions; review crop coordinates');
+const VARIANTS = {
+  'logo-white-transparent': {box: [291, 201, 1618, 295], ink: 255},
+  'logo-black-transparent': {box: [291, 201, 1618, 295], ink: 0},
+  'wordmark-black': {box: [603, 268, 1304, 168], ink: 0},
+  'app-icon': {box: [256, 188, 320, 320], opaque: true} // white ant on black, as in the original
+};
+function variant({box: [x0, y0, w, h], ink, opaque}) {
+  const ch = opaque ? 1 : 2, pixels = Buffer.alloc(w * h * ch);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = ((y0 + y) * src.width + x0 + x) * src.channels, l = luminance(src.pixels[i], src.pixels[i + 1], src.pixels[i + 2]);
+    if (opaque) pixels[y * w + x] = l; else { pixels[(y * w + x) * 2] = ink; pixels[(y * w + x) * 2 + 1] = l; }
+  }
+  return encode({width: w, height: h, color: opaque ? 0 : 4, pixels});
 }
-render('logo-white-transparent',[291,201,1618,295],'#fff');
-render('logo-black-transparent',[291,201,1618,295],'#000');
-render('wordmark-black',[603,268,1304,168],'#000');
-render('app-icon',[256,188,320,320],'#fff','#000');
+if (require.main === module) for (const [name, spec] of Object.entries(VARIANTS)) fs.writeFileSync(path.join(dir, name + '.png'), variant(spec));
+module.exports = {VARIANTS, src};

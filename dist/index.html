@@ -3,30 +3,30 @@
 <meta name="application-name" content="ANTIVIUM"><meta name="apple-mobile-web-app-title" content="ANTIVIUM">
 <meta name="theme-color" content="#ffffff"><meta property="og:title" content="ANTIVIUM">
 <meta property="og:description" content="A living digital ant habitat.">
-<link rel="icon" type="image/svg+xml" href="./brand/app-icon.svg"><link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" href="./brand/app-icon.png"><link rel="manifest" href="./manifest.webmanifest">
 <style>
 *{box-sizing:border-box}body{margin:0;overflow:hidden;background:white;color:black;font:bold 16px 'Courier New',monospace;user-select:none}canvas{display:block;image-rendering:pixelated}#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none}button{font:inherit;cursor:pointer;touch-action:manipulation;background:white;color:black;border:2px solid;padding:10px 15px;min-height:42px;letter-spacing:.03em;text-transform:uppercase}button:active{transform:translate(1px,2px)}button:hover,button:focus-visible,.black,[aria-pressed=true]{color:white;background:black;border-color:black}.black:hover{outline:2px solid black;outline-offset:3px}
 #start{position:absolute;top:0;left:0;width:100%;height:85%;display:flex;align-items:center;justify-content:center;overflow:auto}main{width:min(86vw,490px);text-align:center;margin:auto;padding:16px 0}h1{margin:0}p{font-weight:normal;line-height:1.5}#label{margin:9% 0 3%;letter-spacing:.13em;text-transform:uppercase;font-size:14px}#numbers{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}#numbers button{padding:0;font-size:17px}#create,#resume,dialog button{width:100%;margin-top:18px;height:52px}#create{box-shadow:4px 4px white,6px 6px black}header{position:absolute;display:flex;align-items:center;gap:8px}header{top:max(12px,env(safe-area-inset-top));left:3%;right:3%;justify-content:space-between}#read{font-size:14px;white-space:nowrap}#menu{padding:6px 10px}dialog{width:min(90%,360px);padding:24px;border:3px solid;box-shadow:6px 6px black;text-align:center}dialog::backdrop{background:#0008}dialog h2{margin:0}#toast{position:absolute;bottom:92px;background:black;color:white;padding:8px 12px;left:50%;transform:translateX(-50%);width:max-content;max-width:94%;text-align:center;pointer-events:none}#toast:empty,[hidden]{display:none!important}@media(max-width:510px){#numbers{grid-template-columns:repeat(5,1fr);gap:6px}#numbers button{min-height:43px}#read{font-size:12px}}@media(max-height:650px){main{width:min(82vw,360px)}#label{margin-top:5%}#create,#resume{height:42px;margin-top:10px}}@media(max-height:480px){#start{height:90%}header{top:max(3px,env(safe-area-inset-top))}}
-#controls{position:absolute;right:max(12px,calc(env(safe-area-inset-right) + 8px));bottom:max(12px,calc(env(safe-area-inset-bottom) + 8px));display:grid;justify-items:end;gap:6px;z-index:1;max-width:calc(100% - max(24px,calc(env(safe-area-inset-left) + env(safe-area-inset-right) + 24px)))}
-#controls-toggle,#control-panel{background:white;border:2px solid black;box-shadow:2px 2px black,0 0 0 1px white}
-#controls-toggle{min-height:44px;padding:7px 10px;font-size:14px}
-#controls-toggle:hover,#controls-toggle:focus-visible{background:black;color:white}
-#controls-toggle:focus-visible,#control-panel button:focus-visible{outline:2px solid black;outline-offset:2px}
-#control-panel{position:absolute;right:0;bottom:calc(100% + 6px);width:max-content;max-width:calc(100vw - max(24px,calc(env(safe-area-inset-left) + env(safe-area-inset-right) + 24px)));padding:2px}
-#control-panel nav,#camera{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0}
-#camera{border-bottom:1px solid #aaa}
-#control-panel button{min-height:44px;min-width:44px;padding:5px 8px;font-size:14px;border:0}
-#control-panel button:disabled{opacity:.4;cursor:default;background:white;color:black}
-#toast{z-index:2;bottom:max(64px,calc(env(safe-area-inset-bottom) + 62px))}
-@media(max-width:330px){#control-panel button{padding-inline:5px;font-size:13px}}
+#menu{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));z-index:3;min-height:40px;min-width:40px;padding:4px 8px;border:0;background:transparent;color:black;font-size:20px;line-height:1;opacity:.45}
+#menu:hover,#menu:focus-visible{opacity:1;background:white;color:black;outline:2px solid black}
+#read{position:fixed;top:max(14px,calc(env(safe-area-inset-top) + 6px));left:max(12px,env(safe-area-inset-left));font-size:12px;font-weight:normal;opacity:.6;white-space:nowrap;pointer-events:none}
+#sheet{position:fixed;inset:0;z-index:4;background:white;overflow:auto;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.sheet-top{display:flex;align-items:center;gap:8px;max-width:560px;margin:0 auto 18px}
+#tabs{display:flex;flex:1;gap:0}#tabs button{flex:1;border-width:2px}#tabs button+button{border-left:0}
+#tabs [aria-selected=true]{background:black;color:white}#tabs [aria-selected=false]{background:white;color:black}
+#close{min-width:44px;padding:6px 10px}
+.page{max-width:560px;margin:0 auto}.page h3{margin:22px 0 8px;font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.grid button{width:100%}
+.page button:disabled{opacity:.4;cursor:default;background:white;color:black}
+#stats{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0;font-weight:normal}#stats dt{font-weight:bold}#stats dd{margin:0}
+.page .wide{width:100%;margin-top:8px}
+#toast{z-index:5;bottom:max(28px,calc(env(safe-area-inset-bottom) + 24px))}
 .brand-art{display:block;height:auto;image-rendering:pixelated;max-width:100%}
 #logo{width:100%;margin:auto;animation:pixel-reveal 480ms steps(9,end) both}
 #logo img{width:100%;aspect-ratio:3 / 1;background:#000}
 @keyframes pixel-reveal{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 @media(prefers-reduced-motion:reduce){#logo{animation:none}}
-#control-panel .panel-brand{width:85px;margin:7px 8px 5px auto}
-#dlg .settings-brand{width:min(100%,174px);margin:0 auto 8px}
-#controls:has(#control-panel:not([hidden]))~#toast{bottom:max(189px,calc(env(safe-area-inset-bottom) + 187px))}
+#page-settings .settings-brand{width:min(100%,220px);margin:0 auto 4px}
 @media(max-height:480px){#logo{width:78%}}
 </style>
 <canvas id=view></canvas>
@@ -35,27 +35,34 @@
 <div id=label>Starting workers</div><div id=numbers></div>
 <button id=create class=black>Create colony</button><button id=resume hidden>Continue colony</button>
 </main></section>
-<header hidden><div id=read title="Workers, queen, brood, rooms"></div><button id=menu aria-label="Colony menu">☰</button></header>
-<section id=controls hidden aria-label="ANTIVIUM controls">
-<button id=controls-toggle type=button aria-expanded=false aria-controls=control-panel>Controls</button>
-<div id=control-panel hidden>
-<img class="brand-art panel-brand" src="./brand/wordmark-black.svg" width=1304 height=168 alt="ANTIVIUM">
-<nav id=camera aria-label="Colony view"><button id=zoomout aria-label="Zoom out">−</button><button id=zoomin aria-label="Zoom in">+</button><button id=overview>Overview</button><button id=home>Home</button></nav>
-<nav aria-label="Simulation"><button id=feed>Feed</button><button id=rain>Rain</button><button id=pause aria-label="Pause">Ⅱ</button><button id=hide aria-label="Hide all controls" title="Hide all controls">⛶</button></nav>
+<div id=read hidden title="Workers, queen, brood, rooms, nest temperature"></div>
+<button id=menu hidden aria-label="Open menu" aria-expanded=false aria-controls=sheet>☰</button>
+<section id=sheet hidden role=dialog aria-modal=true aria-label="ANTIVIUM menu">
+<div class=sheet-top><div id=tabs role=tablist aria-label="Menu pages"><button id=tab-settings role=tab aria-controls=page-settings aria-selected=true>Settings</button><button id=tab-controls role=tab aria-controls=page-controls aria-selected=false>Controls</button></div><button id=close aria-label="Close menu">✕</button></div>
+<div id=page-settings class=page role=tabpanel aria-labelledby=tab-settings>
+<img class="brand-art settings-brand" src="./brand/wordmark-black.png" width=1304 height=168 alt="ANTIVIUM">
+<h3>Colony</h3><dl id=stats></dl>
+<h3>Display</h3><button id=fps class=wide aria-pressed=true>Pi saver · 30 fps</button>
+<h3>Save</h3><div class=grid><button id=save>Save now</button><button id=startmenu>Start menu</button></div>
+</div>
+<div id=page-controls class=page role=tabpanel aria-labelledby=tab-controls hidden>
+<h3>View</h3><div class=grid><button id=zoomout aria-label="Zoom out">− Zoom</button><button id=zoomin aria-label="Zoom in">+ Zoom</button><button id=overview>Overview</button><button id=home>Home</button></div>
+<h3>Habitat</h3><div class=grid><button id=feed>Feed</button><button id=rain>Rain</button><button id=heat aria-pressed=false title="Heat mat under the nest">Heat off</button><button id=pause>Pause</button></div>
+<h3>Menu icon</h3><button id=hide class=wide>Hide menu icon · tap colony to restore</button>
 </div>
 </section>
 <dialog id=dlg></dialog><div id=toast role=status></div>
-<script src="./queen.js"></script><script src="./colony.js"></script><script>
+<script src="./queen.js"></script><script src="./colony.js"></script><script src="./biology.js"></script><script>
 const $=id=>document.getElementById(id),view=$('view'),ctx=view.getContext('2d'),bg=document.createElement('canvas'),b=bg.getContext('2d'),dlg=$('dlg'),key='antarium-mono-1',tau=2*Math.PI
 const P=ColonyPlan,W=P.W,H=P.GROUND+P.DEEP,Y=P.GROUND,CLOCK=P.CLOCK;
-let A=null,N=5,paused=false,menu=true,hidden=false,controlsOpen=false,T=0,timer,old=false,VW=540,VH=400,dirty=true,bounds,cam;
+let A=null,N=5,paused=false,menu=true,hidden=false,sheetOpen=false,tab='settings',fpsCap=30,lastDraw=-1e9,statsAt=0,T=0,timer,old=false,VW=540,VH=400,dirty=true,bounds,cam;
 let spatial=new Map();
 const chunk=104;
 function choose(n){N=n;Array.from($('numbers').children).forEach((el,i)=>el.setAttribute('aria-pressed',n===i+1))}
 for(let i=1;i<=10;i++){let btn=document.createElement('button');btn.textContent=i;btn.onclick=()=>choose(i);$('numbers').append(btn)}choose(5)
 function say(s){$('toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',2200)}
 function store(){if(!A)return;try{localStorage.setItem(key,JSON.stringify(A));return true}catch{say('Storage unavailable • session only')}}
-try{A=JSON.parse(localStorage.getItem(key));old=!!localStorage.getItem('antarium-v1')}catch{}
+try{A=JSON.parse(localStorage.getItem(key));old=!!localStorage.getItem('antarium-v1');fpsCap=localStorage.getItem('antivium-fps')==='60'?60:30}catch{}
 setInterval(store,10000);onpagehide=store;document.onvisibilitychange=()=>{if(document.hidden)store()}
 const rand=(lo,hi)=>lo+Math.random()*(hi-lo),clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
 function dot(g,x,y,s=1){g.fillRect(Math.round(x),Math.round(y),s,s)}
@@ -134,16 +141,20 @@ function renderGround(){
  if(!dirty)return;
  dirty=false;b.setTransform(1,0,0,1,0,0);b.fillStyle='white';b.fillRect(0,0,VW,VH)
  if(menu){b.fillStyle='black';b.fillRect(0,Math.floor(VH*.87),VW,VH);return}
- transform(b);const e=frameEdges();
- b.fillStyle='black';
- b.fillRect(e.left-2,Y,e.right-e.left+4,Math.max(0,e.bottom-Y+2));
- const stride=Math.max(5,Math.ceil(7/cam.z/5)*5);
- b.fillStyle='white';
- for(let y=Math.max(Y,Math.floor(e.top/stride)*stride);y<e.bottom+stride;y+=stride)
- for(let x=Math.floor(e.left/stride)*stride;x<e.right+stride;x+=stride){
-  const n=(Math.imul(x+91,1597334677)^Math.imul(y+27,3812015801)^A.seed)>>>0;
-  if((n>>>4)%5!==0)dot(b,x+(n%stride),y+((n>>>8)%stride),Math.max(1,Math.round(.82/cam.z)))
+ const e=frameEdges(),key=[VW,VH,cam.x,cam.y,cam.z,A.seed].join();
+ // Soil speckle only changes with the camera; tunnels and piles redraw over a cached copy.
+ if(key!==soilKey){
+  soilKey=key;soilC.width=VW;soilC.height=VH;sg.setTransform(1,0,0,1,0,0);sg.fillStyle='white';sg.fillRect(0,0,VW,VH);transform(sg)
+  sg.fillStyle='black';sg.fillRect(e.left-2,Y,e.right-e.left+4,Math.max(0,e.bottom-Y+2));
+  const stride=Math.max(5,Math.ceil(7/cam.z/5)*5);
+  sg.fillStyle='white';
+  for(let y=Math.max(Y,Math.floor(e.top/stride)*stride);y<e.bottom+stride;y+=stride)
+  for(let x=Math.floor(e.left/stride)*stride;x<e.right+stride;x+=stride){
+   const n=(Math.imul(x+91,1597334677)^Math.imul(y+27,3812015801)^A.seed)>>>0;
+   if((n>>>4)%5!==0)dot(sg,x+(n%stride),y+((n>>>8)%stride),Math.max(1,Math.round(.82/cam.z)))
+  }
  }
+ b.drawImage(soilC,0,0);transform(b);
  const visible=new Set();
  const x0=Math.floor(e.left/chunk),x1=Math.floor(e.right/chunk),y0=Math.floor(e.top/chunk),y1=Math.floor(e.bottom/chunk);
  if((x1-x0+1)*(y1-y0+1)>spatial.size*2){for(let i=0;i<A.map.length;i++)visible.add(i)}
@@ -167,10 +178,17 @@ function renderGround(){
  b.fill()
  if(e.bottom>=Y&&e.top<=Y+5){
   b.fillStyle='black';for(const q of A.piles){const x=q*W;if(x>=e.left-8&&x<=e.right+8)disk(b,x,Y-2,4,3)}
+  // Refuse pile: dead workers lying on their backs.
+  for(const m of A.bio?.midden||[]){const x=Math.round(m.x*W);disk(b,x,Y-2,2,1);dot(b,x-2,Y-4);dot(b,x+2,Y-4);dot(b,x,Y-5)}
+ }
+ if(A.bio?.heat&&e.bottom>=H-8){
+  // Heating cable under the base of the habitat.
+  b.fillStyle='white';for(let x=Math.floor(e.left/8)*8;x<e.right;x+=8){line(b,x,H-7,x+4,H-3);line(b,x+4,H-3,x+8,H-7)}
  }
 }
-$('home').onclick=resetView;$('overview').onclick=fitView;
-$('zoomout').onclick=()=>setZoom(cam.z/1.32);$('zoomin').onclick=()=>setZoom(cam.z*1.32)
+const soilC=document.createElement('canvas'),sg=soilC.getContext('2d');let soilKey=''
+$('home').onclick=()=>{resetView();closeSheet()};$('overview').onclick=()=>{fitView();closeSheet()}
+$('zoomout').onclick=()=>{setZoom(cam.z/1.32);closeSheet()};$('zoomin').onclick=()=>{setZoom(cam.z*1.32);closeSheet()}
 view.addEventListener('wheel',e=>{if(menu||!A?.colony?.unlocked)return;e.preventDefault();setZoom(cam.z*Math.exp(-e.deltaY*.0017),e.offsetX*VW/innerWidth,e.offsetY*VH/innerHeight)},{passive:false})
 const fingers=new Map();let dragged=false;
 view.addEventListener('pointerdown',e=>{if(menu||!A?.colony?.unlocked||e.button>0)return;fingers.set(e.pointerId,[e.clientX,e.clientY]);if(fingers.size===1)dragged=false;view.setPointerCapture(e.pointerId)})
@@ -185,24 +203,33 @@ for(const event of ['pointerup','pointercancel','lostpointercapture'])view.addEv
 onresize=size
 function ui(){
  $('start').hidden=!menu;$('resume').hidden=!A
- document.querySelector('header').hidden=$('controls').hidden=menu||hidden
- renderControls()
- viewButtons();$('pause').textContent=paused?'▶':'Ⅱ';$('pause').ariaLabel=paused?'Resume':'Pause'
+ $('menu').hidden=menu||hidden;$('read').hidden=menu
+ if(menu||hidden)sheetOpen=false
+ renderSheet()
 }
-function renderControls(){
- $('control-panel').hidden=!controlsOpen
- $('controls-toggle').setAttribute('aria-expanded',String(controlsOpen))
- $('controls-toggle').textContent=controlsOpen?'Close controls':'Controls'
+function renderSheet(){
+ $('sheet').hidden=!sheetOpen;$('menu').setAttribute('aria-expanded',String(sheetOpen))
+ for(const name of ['settings','controls']){const on=tab===name;$('tab-'+name).setAttribute('aria-selected',String(on));$('tab-'+name).tabIndex=on?0:-1;$('page-'+name).hidden=!on}
+ $('fps').setAttribute('aria-pressed',String(fpsCap===30));$('fps').textContent=fpsCap===30?'Pi saver · 30 fps':'Smooth · 60 fps'
+ if(!A)return
+ viewButtons()
+ $('pause').textContent=paused?'Resume':'Pause'
+ const heat=!!A.bio?.heat;$('heat').setAttribute('aria-pressed',String(heat));$('heat').textContent=heat?'Heat on':'Heat off'
+ if(sheetOpen&&A.bio)renderStats()
 }
-function setControls(open,focus=false){
- controlsOpen=open;renderControls()
- if(focus)$('controls-toggle').focus({preventScroll:true})
-}
-$('controls-toggle').onclick=()=>setControls(!controlsOpen)
+function renderStats(){$('stats').innerHTML=colonyStats().map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('');statsAt=performance.now()}
+function openSheet(page){if(page)tab=page;sheetOpen=true;renderSheet();$('tab-'+tab).focus({preventScroll:true})}
+function closeSheet(){sheetOpen=false;renderSheet();$('menu').focus({preventScroll:true})}
+function showTab(name){tab=name;renderSheet();$('tab-'+name).focus({preventScroll:true})}
+$('menu').onclick=()=>sheetOpen?closeSheet():openSheet()
+$('close').onclick=closeSheet
+$('tab-settings').onclick=()=>showTab('settings');$('tab-controls').onclick=()=>showTab('controls')
 document.onkeydown=e=>{
- if(e.key==='Escape'&&controlsOpen&&!menu&&!hidden&&!dlg.open){setControls(false,true);e.preventDefault()}
+ if(!sheetOpen||menu)return
+ if(e.key==='Escape'){closeSheet();e.preventDefault()}
+ else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&String(e.target?.id).startsWith('tab-')){showTab(tab==='settings'?'controls':'settings');e.preventDefault()}
 }
-function run(){ensureQueen();menu=false;paused=false;hidden=false;controlsOpen=false;resetView();size();ui();store()}
+function run(){ensureQueen();ensureBio();menu=false;paused=false;hidden=false;sheetOpen=false;resetView();size();ui();store()}
 function create(){
  A={time:0,seed:Math.floor(rand(1,1e8)),ants:[],map:[],piles:[],food:0,rain:0,roots:[]}
  let m=1;A.roots.push(rand(.47,.53))
@@ -214,20 +241,22 @@ function create(){
 function dialog(html){dlg.innerHTML=html+'<button onclick="dlg.close()">Cancel</button>';dlg.showModal()}
 $('create').onclick=()=>{if(A)dialog('<h2>Replace colony?</h2><p>Your current tunnels and ants will be replaced.</p><button class=black onclick="dlg.close();create()">Start fresh</button>');else create()}
 $('resume').onclick=run
-$('menu').onclick=()=>dialog('<h2><img class="brand-art settings-brand" src="./brand/wordmark-black.svg" width="1304" height="168" alt="ANTIVIUM">Colony settings</h2><p>'+A.ants.length+' workers · 1 queen<br>'+A.eggs.length+' brood · '+A.map.length+' digs<br>'+A.food+' food on the surface</p><button class=black onclick="dlg.close()">Resume</button><button onclick="store();dlg.close();menu=true;ui();size()">Start menu</button><button onclick="if(store())say(\'Saved in this browser\');dlg.close()">Save now</button>')
-$('pause').onclick=()=>{paused=!paused;ui()}
+$('save').onclick=()=>{if(store())say('Saved in this browser')}
+$('startmenu').onclick=()=>{store();sheetOpen=false;menu=true;ui();size()}
+$('fps').onclick=()=>{fpsCap=fpsCap===30?60:30;try{localStorage.setItem('antivium-fps',String(fpsCap))}catch{}renderSheet()}
+$('pause').onclick=()=>{paused=!paused;renderSheet();say(paused?'Colony paused':'Colony running')}
 $('feed').onclick=()=>{A.food=Math.min(A.food+10,50);say('Seeds added for the foragers')}
 $('rain').onclick=()=>{A.rain=90;say('Soil is moist')}
-$('hide').onclick=()=>{controlsOpen=false;hidden=true;ui();say('Tap to show controls')}
+$('hide').onclick=()=>{hidden=true;ui();say('Tap the colony to show the menu icon')}
+$('heat').onclick=()=>{A.bio.heat=!A.bio.heat;dirty=true;renderSheet();say(A.bio.heat?'Heat mat on · the deep nest warms':'Heat mat off')}
 view.onclick=e=>{
  if(dragged){dragged=false;return}
- if(hidden){hidden=false;ui();return}if(menu)return
- if(controlsOpen){setControls(false);return}
+ if(hidden){hidden=false;ui();return}if(menu||sheetOpen)return
  const x=cam.x+(e.offsetX*VW/innerWidth-VW/2)/cam.z,y=cam.y+(e.offsetY*VH/innerHeight-VH/2)/cam.z
  for(const id of A.colony?.rooms||[]){
   const p=A.map[id], [rx,ry]=xy(p);
   if(Math.hypot(rx-x,ry-y)<p.r){
-   return say(p.kind==='nursery'?'Nursery · '+A.eggs.length+' brood':p.kind==='pantry'?'Pantry · '+(p.seeds||0)+' stored seeds':p.kind==='spoil'?'Soil chamber · '+(p.deposits||0)+' loads': 'Rest chamber');
+   return say(p.kind==='nursery'?'Nursery · '+A.eggs.length+' brood · '+nestTemp().toFixed(1)+' °C':p.kind==='pantry'?'Pantry · '+(p.seeds||0)+' stored seeds':p.kind==='spoil'?'Soil chamber · '+(p.deposits||0)+' loads': 'Rest chamber');
   }
  }
  say(A.ants.filter(u=>u.job?.type==='dig').length+' digging · '+(A.colony?.rooms.length||0)+' rooms')
@@ -238,7 +267,8 @@ function go(u,p,dt){
  if(dist<.7){u.x=p.x;u.y=p.y;return true}
  let diff=steer(u,Math.atan2(dy,dx),dt)
  if(u.y===0&&p.y===0)u.angle=dx<0?Math.PI:0;else if(diff>1.1)return false
- let step=Math.min(dist,u.v*dt*(['haul','cache','returnseed'].includes(u.job?.type)?0.72:1)*(.87+.13*Math.cos(2*u.step)))
+ const trail=A.bio&&Number.isInteger(u.node)?Math.min(1,(A.bio.trail[u.node]||0)/3):0, pace=A.bio?Bio.activity(tempAt(u.y))*(1+.12*trail):1
+ let step=Math.min(dist,u.v*dt*pace*(['haul','cache','returnseed','bury','midden'].includes(u.job?.type)?0.72:1)*(.87+.13*Math.cos(2*u.step)))
  u.x+=(p.x-u.x)*step/dist;u.y+=(p.y-u.y)*step/dist;u.step+=step*.76
  return false
 }
@@ -269,7 +299,7 @@ function sendTo(u,node,type,more={}){
 }
 function stepPath(u,path,dt){
  if(!path.length)return true;
- if(go(u,A.map[path[0]],dt))u.node=path.shift()
+ if(go(u,A.map[path[0]],dt)){u.node=path.shift();const t=u.job?.type;if(A.bio&&(t==='cache'||t==='haul'))Bio.mark(A.bio.trail,u.node,t==='cache'?1:.15)}
  return false;
 }
 function haulTarget(c,from){
@@ -287,19 +317,24 @@ function workRandom(){
  return ((z^z>>>14)>>>0)/4294967296;
 }
 const workRange=(min,max)=>min+(max-min)*workRandom();
-function claimScooping(j,dt){
+function claimScooping(j,dt,u){
  if(!j.pelletPace){j.wait=P.scoopSeconds(workRandom());j.pelletPace=true;}
- j.wait-=dt*(A.rain?1.12:1);
+ j.wait-=dt*(A.rain?1.12:1)*(A.bio?Bio.activity(tempAt(u?.y??.3)):1);
  return j.wait<=0;
 }
 function seekFood(u,c){
  const pantry=c.pantries.find(i=>(A.map[i].seeds||0)<10);
- if(A.food<=0||pantry===undefined||A.ants.some(w=>['seed','pickseed','returnseed','cache'].includes(w.job?.type)))return false;
+ if(A.food<=0||pantry===undefined)return false;
+ const out=A.ants.filter(w=>['seed','pickseed','returnseed','cache'].includes(w.job?.type)).length
+ if(A.bio&&!Bio.daylight(clockSeconds())&&hunger()==='Fed')return false;
+ if(out>=Math.min(A.food,A.bio?Bio.recruits(A.bio.trail[c.root]):1))return false;
  return sendTo(u,c.root,'seed',{to:pantry});
 }
 function assign(u){
  const c=A.colony;
  offerBrood(u);if(u.brood)return
+ const body=A.bio?.corpses.find(z=>z.worker===undefined&&Q.route(A.map,u.node,z.node)!==null)
+ if(body&&sendTo(u,body.node,'undertake',{body:body.id})){body.worker=u.worker;return}
  const back=c.spoil.find(z=>z.worker===undefined);
  const haul=()=>{
   if(!back||!sendTo(u,back.node,'collect',{spoil:back.node}))return false;
@@ -333,6 +368,9 @@ function tick(u,dt){
  if(j.type==='relocate'){
   if(go(u,{x:u.x,y:0},dt)){u.state='arrive';delete u.job}return
  }
+ if(j.type==='midden'){
+  if(go(u,{x:j.x,y:0},dt)){A.bio.midden.push({x:j.x,at:A.time});dirty=true;delete u.job}return
+ }
  if(j.type==='pickseed'){
   if(go(u,{x:j.x,y:0},dt)){if(A.food>0){A.food--;j.type='returnseed';}else delete u.job;}return
  }
@@ -343,7 +381,7 @@ function tick(u,dt){
  if(j.type==='dig'){
   const goal=c.jobs[j.slot];if(!goal||goal.claim!==u.worker){delete u.job;return}
   const dx=(goal.x-u.x)*W,dy=(goal.y-u.y)*(H-Y);steer(u,Math.atan2(dy,dx),dt);
-  if(claimScooping(j,dt)){
+  if(claimScooping(j,dt,u)){
    goal.pellets=(goal.pellets||0)+1;
    if(goal.pellets>=P.pelletCount(goal)){
     goal.hauled=true;
@@ -354,6 +392,13 @@ function tick(u,dt){
    const target=haulTarget(c,u.node);
    sendTo(u,target,'haul',{to:target,rest:true})
   }
+ }else if(j.type==='undertake'){
+  A.bio.corpses=A.bio.corpses.filter(z=>z.id!==j.body)
+  sendTo(u,c.root,'bury')
+ }else if(j.type==='bury'){
+  // Necrophoresis: bodies go to a refuse pile on the surface, away from the entrance.
+  const side=u.worker%2?-1:1,x=clamp(A.roots[0]+side*(34+(A.bio.midden.length%6)*3)/W,.02,.98)
+  u.job={type:'midden',path:[],x}
  }else if(j.type==='collect'){
   const target=haulTarget(c,u.node)
   c.spoil=c.spoil.filter(z=>z.node!==j.spoil);
@@ -385,11 +430,99 @@ function drawRooms(){
   }
  }
 }
-const Q=AntQueen, qr=Q.RULES
+const Q=AntQueen, qr=Q.RULES, Bio=AntBiology, BR=Bio.RULES
 function ensureQueen(){
  if(!Array.isArray(A.eggs))A.eggs=[]
  for(const e of A.eggs)if(e.state==='stored'&&!Number.isFinite(e.storedAt))e.storedAt=A.time;
  if(!A.queen)A.queen={x:clamp(A.roots[0]+(A.roots[0]<.5?.085:-.085),.04,.96),y:0,angle:A.roots[0]<.5?Math.PI:0,state:'entrance',route:[],room:null,step:0,node:null,wait:0,layTime:0,walk:false}
+}
+
+// ---- Biology: food, ageing, death, temperature and trail pheromone ----
+function localSeconds(){const d=new Date();return d.getHours()*3600+d.getMinutes()*60+d.getSeconds()}
+// The day/night phase follows this device's clock; it is re-synced on each resume.
+function clockSeconds(){const t=(A.time+(A.bio?.offset||0))%CLOCK.day;return t<0?t+CLOCK.day:t}
+function lifeFor(){return (BR.workerLifeDays[0]+(BR.workerLifeDays[1]-BR.workerLifeDays[0])*workRandom())*CLOCK.day}
+function tempAt(y){return Bio.soilTemp(clockSeconds(),Math.max(0,y),A.bio?.heat)}
+function nestTemp(){const r=A.queen?.room;return tempAt(r!==null&&r!==undefined&&A.map[r]?A.map[r].y:.3)}
+const devOf=e=>Number.isFinite(e.dev)?e.dev:A.time-(e.storedAt??A.time)
+function larvae(){let n=0;for(const e of A.eggs)if(e.state==='stored'&&P.broodStage(devOf(e))==='larva')n++;return n}
+function ensureBio(){
+ if(!A.bio){
+  A.bio={crop:0,starve:0,debt:0,deaths:0,heat:false,trail:[],corpses:[],midden:[],nextBody:0,offset:0,
+   nextSeed:A.time+workRange(...BR.seedFallMinutes)*60};
+  A.bio.crop=Bio.cropCapacity(A.ants.length,0)
+ }
+ // Founding workers and workers from older saves start part-way through life.
+ for(const u of A.ants)if(!Number.isFinite(u.born)){u.born=A.time-workRange(5,60)*CLOCK.day;u.life=lifeFor()}
+ for(const e of A.eggs)if(e.state==='stored'&&!Number.isFinite(e.dev))e.dev=devOf(e)
+ A.bio.offset=localSeconds()-A.time%CLOCK.day
+}
+function takeSeed(){
+ const c=A.colony;let best=null
+ for(const i of c?.pantries||[])if((A.map[i].seeds||0)>0&&(!best||A.map[i].seeds>A.map[best].seeds))best=i
+ if(best!==null){A.map[best].seeds--;return true}
+ // Before a pantry holds seeds (or with no workers left), seeds are eaten where they lie.
+ if(A.food>0&&(!c||!c.pantries.some(i=>A.map[i].seeds>0))){A.food--;return true}
+ return false
+}
+function hunger(){
+ const b=A.bio;if(b.starve>0)return 'Starving'
+ return b.crop<Bio.cropCapacity(A.ants.length,larvae())*.35?'Hungry':'Fed'
+}
+function die(u){
+ const c=A.colony,b=A.bio
+ A.ants=A.ants.filter(a=>a!==u);b.deaths++
+ if(c){for(const j of c.jobs)if(j.claim===u.worker)delete j.claim;for(const z of c.spoil)if(z.worker===u.worker)delete z.worker}
+ for(const z of b.corpses)if(z.worker===u.worker)delete z.worker
+ if(u.brood){const e=A.eggs.find(x=>x.id===u.brood.egg);if(e?.state==='carried')Object.assign(e,{state:'fresh',dx:-15,dy:5})}
+ const lay=(x,y,node)=>b.corpses.push({id:++b.nextBody,x,y,node})
+ // A carried body is dropped where the carrier falls.
+ if(u.job?.type==='bury'||u.job?.type==='midden')(u.y<=.004?b.midden.push({x:u.x,at:A.time}):lay(u.x,u.y,u.node))
+ if(u.y<=.004||!c||!Number.isInteger(u.node)||!A.map[u.node])b.midden.push({x:clamp(u.x,.02,.98),at:A.time})
+ else lay(u.x,u.y,u.node)
+ dirty=true
+}
+function stepBiology(dt){
+ const b=A.bio
+ Bio.decayTrail(b.trail,dt)
+ if(A.time>=b.nextSeed){if(A.food<50)A.food++;b.nextSeed=A.time+workRange(...BR.seedFallMinutes)*60}
+ // Workers share food mouth to mouth; the colony draws on its stores to keep crops topped up.
+ const nl=larvae(),cap=Bio.cropCapacity(A.ants.length,nl)
+ while(b.crop<cap*.6&&takeSeed())b.crop++
+ b.crop-=Bio.demand(A.ants.length,nl)*dt
+ if(b.crop<0){b.crop=0;b.starve+=dt}else b.starve=0
+ // Brood develops at the nursery's temperature; hungry larvae stop growing.
+ const rate=Bio.devRate(nestTemp())
+ for(const e of A.eggs)if(e.state==='stored'){
+  e.dev=devOf(e)
+  if(b.starve>0&&P.broodStage(e.dev)==='larva')continue
+  e.dev+=dt*rate
+ }
+ for(const u of [...A.ants])if(!u.brood&&A.time-u.born>u.life)die(u)
+ if(b.starve>0){
+  b.debt+=BR.starveHazard*A.ants.length*dt/CLOCK.day
+  while(b.debt>=1&&A.ants.length){b.debt--;die(A.ants.reduce((o,u)=>A.time-u.born>A.time-o.born?u:o))}
+ }else b.debt=0
+ if(b.midden.length&&A.time-b.midden[0].at>BR.middenDays*CLOCK.day){b.midden=b.midden.filter(m=>A.time-m.at<=BR.middenDays*CLOCK.day);dirty=true}
+ // With no workers left, the queen tends her own eggs, as a founding queen does.
+ const q=A.queen;
+ if(!A.ants.length&&q.room!==null){
+  const e=A.eggs.find(x=>x.state==='fresh'||x.state==='carried')
+  if(e){const n=A.eggs.filter(x=>x.state==='stored').length;Object.assign(e,{state:'stored',storedAt:A.time,dev:0,dx:4+(n%3)*4,dy:10+Math.floor(n/3)*3})}
+ }
+}
+function colonyStats(){
+ const b=A.bio,c=A.colony,sec=clockSeconds(),h=Math.floor(sec/3600),m=Math.floor(sec%3600/60)
+ const stored=c?c.pantries.reduce((n,i)=>n+(A.map[i].seeds||0),0):0
+ const stages={egg:0,larva:0,pupa:0};for(const e of A.eggs)stages[e.state==='stored'?P.broodStage(devOf(e)):'egg']++
+ return [['Workers',A.ants.length+' · 1 queen'+(b.starve>0?' (not laying)':'')],
+  ['Brood',stages.egg+' eggs · '+stages.larva+' larvae · '+stages.pupa+' pupae'],
+  ['Nest',(c?.rooms.length||0)+' rooms · '+A.map.length+' digs'],
+  ['Food',stored+' stored · '+A.food+' on surface'],['Condition',hunger()],
+  ['Nursery',nestTemp().toFixed(1)+' °C'+(b.heat?' · heat mat on':'')],
+  ['Clock',String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+' · '+(Bio.daylight(sec)?'day':'night')],
+  ['Deaths',b.deaths+' · '+b.midden.length+' on refuse pile'],
+  ['Age',(A.time/CLOCK.day).toFixed(1)+' days running']]
 }
 function queenGo(q,p,dt){
  const dx=(p.x-q.x)*W,dy=(p.y-q.y)*(H-Y),dist=Math.hypot(dx,dy)
@@ -423,7 +556,7 @@ function tickQueen(dt){
   if(Math.abs(diff)<.06){q.angle=0;q.state='rest'}
  }else if(q.state==='rest'){
   q.wait-=dt
-  if(q.wait<=0&&A.eggs.length<qr.maxEggs&&!A.eggs.some(e=>e.state==='fresh'||e.state==='carried')){q.state='lay';q.layTime=0}
+  if(q.wait<=0&&!(A.bio?.starve>0)&&A.eggs.length<qr.maxEggs&&!A.eggs.some(e=>e.state==='fresh'||e.state==='carried')){q.state='lay';q.layTime=0}
  }else if(q.state==='lay'){
   Q.advanceLay(q,dt,()=>A.eggs.push({id:(A.nextEggId=(A.nextEggId||0)+1),state:'fresh',dx:-15,dy:5}))
   if(q.state==='rest')q.wait=CLOCK.eggRest
@@ -446,7 +579,7 @@ function tickBrood(u,dt){
   if(e&&go(u,roomPoint(e.dx,e.dy),dt)){e.state='carried';b.stage='carry'}
  }else if(b.stage==='carry'){
   const n=A.eggs.filter(x=>x.state==='stored').length, dx=4+(n%3)*4,dy=10+Math.floor(n/3)*3
-  if(go(u,roomPoint(dx,dy),dt)){Object.assign(e,{dx,dy,state:'stored',storedAt:A.time});b.stage='center'}
+  if(go(u,roomPoint(dx,dy),dt)){Object.assign(e,{dx,dy,state:'stored',storedAt:A.time,dev:0});b.stage='center'}
  }else if(b.stage==='center'){
   if(go(u,A.map[room],dt)){u.node=room;b.path=Q.route(A.map,room,b.origin)||[];b.stage='return'}
  }else{u.node=b.origin;delete u.brood}
@@ -457,7 +590,7 @@ const queenCtx=queenCanvas.getContext('2d')
 function paintQueen(){
  const q=A.queen,[x,y]=xy(q),surface=8*Math.max(0,1-q.y*(H-Y)/10)
  for(const e of A.eggs)if(e.state!=='carried'&&q.room!==null){
-  const p=roomPoint(e.dx,e.dy),[ex,ey]=xy(p),stage=e.state==='stored'?P.broodStage(A.time-e.storedAt):'egg';
+  const p=roomPoint(e.dx,e.dy),[ex,ey]=xy(p),stage=e.state==='stored'?P.broodStage(devOf(e)):'egg';
   if(stage==='egg')paintEgg(ctx,ex,ey);
   else {ctx.fillStyle='black';disk(ctx,ex,ey,stage==='larva'?4:5,2);ctx.fillStyle='white';dot(ctx,ex-1,ey,1);}
  }
@@ -470,36 +603,68 @@ function paintQueen(){
 function matureBrood(){
  const q=A.queen;
  if(A.ants.length>=CLOCK.displayPopulation||q.room===null)return;
- const e=A.eggs.find(x=>x.state==='stored'&&P.broodStage(A.time-x.storedAt)==='adult');
+ const e=A.eggs.find(x=>x.state==='stored'&&P.broodStage(devOf(x))==='adult');
  if(!e)return;
  A.eggs=A.eggs.filter(x=>x!==e);
  const p=A.map[q.room], worker=Math.max(-1,...A.ants.map((u,i)=>u.worker??i))+1;
- A.ants.push({x:p.x,y:p.y,root:0,node:q.room,worker,state:'ready',angle:0,step:0,v:workRange(23,35)});
+ A.ants.push({x:p.x,y:p.y,root:0,node:q.room,worker,state:'ready',angle:0,step:0,v:workRange(23,35),born:A.time,life:A.bio?lifeFor():BR.workerLifeDays[0]*CLOCK.day});
 }
 function stepColony(dt){
  A.time+=dt;A.rain=Math.max(0,A.rain-dt);prepareColony();
  if(A.colony)P.advance(A.colony,A.map,A.seed,{food:A.food});
- tickQueen(dt);for(let u of A.ants)tick(u,dt);matureBrood()
+ tickQueen(dt);for(let u of A.ants)tick(u,dt);matureBrood();if(A.bio)stepBiology(dt)
 }
 let last=performance.now()
+const sprites=new Map();let spriteZ=0
+// Each worker pose is drawn once per zoom level, then stamped. This replaces
+// ~120 rotated pixel fills per ant per frame with one image copy.
+function drawAnt(x,y,a,f,load){
+ const z=Math.round(cam.z*100)/100;if(z!==spriteZ){sprites.clear();spriteZ=z}
+ const ab=((Math.round(a/(tau/32))%32)+32)%32,fb=((Math.round(f/(tau/6))%6)+6)%6,tb=Math.floor((((A.time*4/tau)%1)+1)%1*3)
+ const k=ab*36+fb*6+tb*2+(load?1:0);let s=sprites.get(k)
+ if(!s){const S=Math.ceil(30*z);s=document.createElement('canvas');s.width=s.height=S;const g=s.getContext('2d');g.setTransform(z,0,0,z,S/2,S/2);insect(g,0,0,ab*tau/32,fb*tau/6,tb*tau/12,load);sprites.set(k,s)}
+ ctx.setTransform(1,0,0,1,0,0)
+ ctx.drawImage(s,Math.round(VW/2+(Math.round(x)-cam.x)*cam.z-s.width/2),Math.round(VH/2+(Math.round(y)-cam.y)*cam.z-s.height/2))
+ transform(ctx)
+}
+function paintBody(g,x,y){g.fillStyle='black';disk(g,x,y,2,1);dot(g,x-2,y-2);dot(g,x+2,y-2);dot(g,x,y-3)}
+function drawTrails(){
+ const t=A.bio?.trail;if(!t)return;ctx.fillStyle='black'
+ for(let i=0;i<t.length;i++){
+  const v=t[i],p=A.map[i];if(!(v>.25)||!p||!Number.isInteger(p.parent))continue
+  const [x,y]=xy(p),[px,py]=xy(A.map[p.parent]),n=Math.floor(Math.hypot(x-px,y-py)/clamp(9-v*1.3,3,9))
+  for(let k=1;k<n;k++)dot(ctx,px+(x-px)*k/n,py+(y-py)*k/n)
+ }
+}
+function drawSky(){
+ const x=W*.8,y=Y-24;ctx.fillStyle='black'
+ if(Bio.daylight(clockSeconds())){for(let k=0;k<8;k++){const a=k*tau/8;line(ctx,x+Math.cos(a)*8,y+Math.sin(a)*8,x+Math.cos(a)*11,y+Math.sin(a)*11)}disk(ctx,x,y,5);ctx.fillStyle='white';disk(ctx,x,y,3)}
+ else{disk(ctx,x,y,6);ctx.fillStyle='white';disk(ctx,x+3,y-2,5);ctx.fillStyle='black';for(const [a,b] of [[-120,-12],[-60,8],[-30,-16],[40,-6],[-95,14]])dot(ctx,x+a,y+b)}
+}
 function frame(t){
+ // Desk displays rarely need 60 fps; the Pi saver setting halves the work.
+ if(t-lastDraw<1000/fpsCap-2){requestAnimationFrame(frame);return}
+ lastDraw=t
  let dt=clamp((t-last)/1000,0,.25);last=t;T+=dt
  if(menu){
  ctx.setTransform(1,0,0,1,0,0);renderGround();ctx.drawImage(bg,0,0)
  for(let i=0;i<3;i++)insect(ctx,((i*.31+T*.022+.06)%1)*VW,VH*.87-6,0,T*8+i,T,false)
  }else{
  if(!paused&&!dlg.open&&!document.hidden){const steps=Math.ceil(dt/.05);for(let i=0;i<steps;i++)stepColony(dt/steps)}
- ctx.setTransform(1,0,0,1,0,0);renderGround();ctx.drawImage(bg,0,0);transform(ctx);drawRooms()
+ ctx.setTransform(1,0,0,1,0,0);renderGround();ctx.drawImage(bg,0,0);transform(ctx);drawTrails();drawRooms();drawSky()
+ for(const z of A.bio.corpses)paintBody(ctx,...xy(z))
  if(A.rain){ctx.fillStyle='black';for(let i=0;i<W/6;i++)line(ctx,(i*67)%W,(i*39+A.time*95)%Y,(i*67)%W-1,(i*39+A.time*95)%Y+3)}
  for(let i=0;i<A.food;i++){ctx.fillStyle='black';disk(ctx,W*A.roots[i%A.roots.length]+(i%5-2)*4,Y-5-Math.floor(i/5)*3,2,1)}
  for(let u of A.ants){let [x,y]=xy(u),q=u.job?.type==='dig'&&!u.job.path.length&&A.time%4<1.35?Math.sin(A.time*13)*.65:0
  const lane=u.job?.path?.length&&u.y>.004?1.9:0, px=x+Math.cos(u.angle)*q-Math.sin(u.angle)*lane;
  const py=y-8*Math.max(0,1-u.y*(H-Y)/10)+q+Math.cos(u.angle)*lane
- insect(ctx,px,py,u.angle,u.step,A.time,!u.brood&&u.job?.type==='haul')
+ drawAnt(px,py,u.angle,u.step,!u.brood&&u.job?.type==='haul')
  if(u.brood?.stage==='carry')paintEgg(ctx,px+Math.cos(u.angle)*8,py+Math.sin(u.angle)*8)
- if(['returnseed','cache'].includes(u.job?.type)){ctx.fillStyle='black';disk(ctx,px+Math.cos(u.angle)*8,py+Math.sin(u.angle)*8,2,1)}}
+ if(['returnseed','cache'].includes(u.job?.type)){ctx.fillStyle='black';disk(ctx,px+Math.cos(u.angle)*8,py+Math.sin(u.angle)*8,2,1)}
+ if(['bury','midden'].includes(u.job?.type))paintBody(ctx,px+Math.cos(u.angle)*9,py+Math.sin(u.angle)*9)}
  paintQueen()
- let text=A.ants.length+'W · 1Q · '+A.eggs.length+'B · '+(A.colony?.rooms.length||0)+'R'
+ let text=A.ants.length+'W · 1Q · '+A.eggs.length+'B · '+(A.colony?.rooms.length||0)+'R · '+Math.round(nestTemp())+'°'
+ if(sheetOpen&&tab==='settings'&&performance.now()-statsAt>1000)renderStats()
  if($('read').textContent!==text)$('read').textContent=text
  }
  requestAnimationFrame(frame)

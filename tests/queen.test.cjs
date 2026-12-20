@@ -1,20 +1,5 @@
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const psrc=fs.readFileSync('dist/colony.js','utf8');
-const qsrc=fs.readFileSync('dist/queen.js','utf8'),src=fs.readFileSync('dist/index.html','utf8').split('<script>').at(-1).split('</script>')[0];
-function sim(seed=10, width=870, height=600, save=null, realPace=false){
- const draw=new Proxy({}, {get:(t,k)=>t[k]??(()=>{}),set:(t,k,v)=>(t[k]=v,true)});
- const element=()=>({children:[],getContext:()=>draw,addEventListener(){},append(x){this.children.push(x)},setAttribute(key,value){this[key]=value},focus(){this.focused=true}});
- const els={};const storage=new Map(save?[['antarium-mono-1',save]]:[]);
- const ctx=vm.createContext({document:{getElementById:id=>els[id]??(els[id]=element()),createElement:element,querySelector:id=>els[id]??(els[id]=element()),hidden:false},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setInterval(){},clearTimeout(){},setTimeout(){},requestAnimationFrame(){},performance:{now:()=>0},innerWidth:width,innerHeight:height});
- const run=s=>vm.runInContext(s,ctx);
- run('let rng='+seed+'; Math.random=()=>((rng=Math.imul(1664525,rng)+1013904223|0)>>>0)/4294967296');
- run(qsrc);
- // Existing routing and animation tests exercise full sequences with shorter
- // durations. Real-clock tests below execute the unmodified production scripts.
- run(realPace?psrc:psrc.replace('scoopMin:65,scoopMax:135,eggRest:20*60','scoopMin:.17,scoopMax:.3,eggRest:12').replace(/function pelletCount\(job\)\{[^}]+\}/,'function pelletCount(job){return 1;}'));
- run(realPace?src:src.replace("q.state='orient';q.wait=90","q.state='orient';q.wait=3"));
- return {run, save:()=>storage.get('antarium-mono-1')};
-}
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {sim}=require('./harness.cjs');
 test('routing stays on the connected tree and rejects disjoint roots',()=>{
  const {run}=sim();
  assert.equal(run('JSON.stringify(AntQueen.route([{parent:null},{parent:0},{parent:0},{parent:1}],3,2))'),'[1,0,2]');
@@ -36,10 +21,12 @@ for(const [n,w,h,seed] of [[1,390,844,3],[5,1366,768,10],[10,1280,720,42]])test(
 });
 test('legacy saved colony keeps its tunnels, piles and workers when resumed',()=>{
  const first=sim();first.run('N=2;create();for(let i=0;i<500;i++)stepColony(.05);store()');
- const raw=JSON.parse(first.save());delete raw.queen;delete raw.eggs;delete raw.colony;
+ const raw=JSON.parse(first.save());delete raw.queen;delete raw.eggs;delete raw.colony;delete raw.bio;for(const u of raw.ants){delete u.born;delete u.life}
  const loaded=sim(42,870,600,JSON.stringify(raw));loaded.run('run()');
  const saved=JSON.parse(loaded.save());
- assert.deepEqual(saved.ants,raw.ants);assert.deepEqual(saved.map,raw.map);assert.deepEqual(saved.piles,raw.piles);
+ // Resuming adds an age to each worker; nothing else about them changes.
+ assert.deepEqual(saved.ants.map(({born,life,...u})=>u),raw.ants);
+ assert.ok(saved.ants.every(u=>u.born<0&&u.life>=150*86400));assert.deepEqual(saved.map,raw.map);assert.deepEqual(saved.piles,raw.piles);
  assert.equal(saved.queen.state,'entrance');assert.equal(saved.eggs.length,0);
 });
 test('save/resume restores an in-progress brood carry and avoids duplicate eggs',()=>{
@@ -109,31 +96,35 @@ test('saved work frontier repeats exactly after browser reload',()=>{
  assert.equal(second.run(sample),first.run(sample));
 });
 
-test('one compact disclosure hides both groups by default and reopens on demand',()=>{
+test('a quiet menu icon opens one page with Settings and Controls tabs',()=>{
  const {run}=sim(10,390,844);
- assert.equal(run("$('controls').hidden"),true);
+ assert.equal(run("$('menu').hidden"),true);
  run("create()");
- assert.equal(run("$('controls').hidden"),false);
- assert.equal(run("$('control-panel').hidden"),true);
- assert.equal(run("$('controls-toggle')['aria-expanded']"),'false');
- run("$('controls-toggle').onclick()");
- assert.equal(run("$('control-panel').hidden"),false);
- assert.equal(run("$('controls-toggle')['aria-expanded']"),'true');
+ assert.equal(run("$('menu').hidden"),false);
+ assert.equal(run("$('sheet').hidden"),true);
+ run("$('menu').onclick()");
+ assert.equal(run("$('sheet').hidden"),false);
+ assert.equal(run("$('menu')['aria-expanded']"),'true');
+ assert.equal(run("$('page-settings').hidden"),false);
+ assert.equal(run("$('page-controls').hidden"),true);
+ assert.match(run("$('stats').innerHTML"),/Workers.*Food.*Condition.*Nursery/);
+ run("$('tab-controls').onclick()");
+ assert.equal(run("JSON.stringify([$('page-settings').hidden,$('page-controls').hidden,$('tab-controls')['aria-selected']])"),'[true,false,"true"]');
  run("$('pause').onclick()");
  assert.equal(run("paused"),true);
- assert.equal(run("$('control-panel').hidden"),false);
+ assert.equal(run("$('sheet').hidden"),false);
+ run("document.onkeydown({key:'ArrowLeft',target:{id:'tab-controls'},preventDefault(){}})");
+ assert.equal(run("tab"),'settings');
  run("document.onkeydown({key:'Escape',preventDefault(){}})");
- assert.equal(run("$('control-panel').hidden"),true);
- assert.equal(run("$('controls-toggle').focused"),true);
- run("$('controls-toggle').onclick(); view.onclick({})");
- assert.equal(run("$('control-panel').hidden"),true);
- run("$('controls-toggle').onclick(); $('hide').onclick()");
- assert.equal(run("$('controls').hidden"),true);
+ assert.equal(run("$('sheet').hidden"),true);
+ assert.equal(run("$('menu').focused"),true);
+ run("$('menu').onclick();$('tab-controls').onclick();$('hide').onclick()");
+ assert.equal(run("JSON.stringify([$('menu').hidden,$('sheet').hidden])"),'[true,true]');
  run("view.onclick({})");
- assert.equal(run("$('controls').hidden"),false);
- assert.equal(run("$('control-panel').hidden"),true);
+ assert.equal(run("JSON.stringify([$('menu').hidden,$('sheet').hidden])"),'[false,true]');
+ run("$('menu').onclick();$('tab-controls').onclick();$('heat').onclick()");
+ assert.equal(run("A.bio.heat"),true);
 });
-
 
 test('wall-clock pacing: busy in minutes, but ten workers cannot fill the original frame in an hour',()=>{
  const {run}=sim(42,1024,600,null,true);
