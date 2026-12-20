@@ -2,6 +2,16 @@
 (() => {
  'use strict';
  const W=540, GROUND=88, DEEP=312, STEP=14;
+ // One rendered cut represents several mandible-sized pellets, not one bite.
+ const CLOCK=Object.freeze({scoopMin:65,scoopMax:135,eggRest:20*60,
+     eggDays:10,larvaDays:11,pupaDays:10,day:86400,displayPopulation:80});
+ function scoopSeconds(unit){return CLOCK.scoopMin+(CLOCK.scoopMax-CLOCK.scoopMin)*clamp(unit,0,1);}
+ function pelletCount(job){return job.kind&&job.kind!=='shaft'?12+Math.round(job.r*.32):5+Math.round(job.r/4);}
+ function broodStage(age){
+   return age<CLOCK.eggDays*CLOCK.day?'egg':
+     age<(CLOCK.eggDays+CLOCK.larvaDays)*CLOCK.day?'larva':
+     age<(CLOCK.eggDays+CLOCK.larvaDays+CLOCK.pupaDays)*CLOCK.day?'pupa':'adult';
+ }
  const xy=(x,y)=>({x:x/W,y:y/DEEP});
  function newPlan(root){return {root,stage:0,anchor:root,laid:false,jobs:[],spoil:[],pantries:[],dumps:[],rooms:[],unlocked:false};}
  function route(map,from,to){return AntQueen.route(map,from,to);}
@@ -37,14 +47,22 @@
  }
  function grow(c,map,seed,env){
   const rand=()=>random(c,seed), range=(a,b)=>a+(b-a)*rand();
-  const depthBias=.57+range(0,.5);
+
   const frontier=c.frontier;
   const needsBrood=!c.rooms.some(i=>map[i].kind==='nursery');
   const needsFood=!c.pantries.length||c.pantries.every(i=>(map[i].seeds||0)>=10);
   const needsDump=!c.dumps.length&&c.stage>=3;
-  const deepest=Math.max(...frontier.map(t=>map[t.id].y));
+  const rootX=point(map[c.root])[0];
+  let left=rootX,right=rootX,deepest=0;
+  for(const p of map){const [px,py]=point(p);left=Math.min(left,px);right=Math.max(right,px);deepest=Math.max(deepest,py);}
+  // Prefer vacant soil at the flanks. As the nest broadens, occasional deeper
+  // exploratory branches expose a new band. Neither side is a mirrored template.
+  const width=right-left, young=c.stage<9;
+  const probeDown=c.stage>=5&&rand()<(young?.16:.26);
+  const shallowFork=young&&!probeDown;
+  const leftWeight=clamp((right+left-2*rootX)/250,-.55,.55);
   const forkSites=frontier.filter(t=>t.id!==c.root&&t.id!==c.lastTip&&(t.uses||0)===1);
-  const wantsFork=forkSites.length>0&&(c.sinceFork>=3||rand()<.54);
+  const wantsFork=forkSites.length>0&&(c.sinceFork>=3||rand()<(shallowFork?.72:.48));
   let best=null;
   for(let trial=0;trial<64;trial++){
    const forking=wantsFork&&trial<48;
@@ -55,17 +73,22 @@
    const kind=needsBrood?'nursery':needsFood?'pantry':needsDump&&rand()<.65?'spoil':
       rand()<.45?'shaft':rand()<.55?'rest':rand()<.5?'pantry':'spoil';
    const r=kind==='nursery'?range(22,28):kind==='shaft'?range(7,9):range(12,22);
+   const side=rand()<.5+leftWeight*.5?-1:1;
+   const sideways=side===1?range(-.43,.64):range(2.5,3.57);
    const a=t.id===c.root?range(.64,2.52):
-     forking?(rand()<.5?range(-.32,.67):range(2.47,3.46)):
-     trial%3===0?range(.14,3.0):clamp(t.angle+range(-1.28,1.28),-.43,Math.PI+.43);
+     (forking||(!probeDown&&trial%4!==0))?sideways:
+     probeDown&&trial%3!==0?range(.67,2.47):clamp(t.angle+range(-1.28,1.28),-.43,Math.PI+.43);
    const length=t.id===c.root?range(43,69):range(35,91);
    const b=a+range(-.77,.77);
    const X=x+length*(Math.cos(a)*.5+Math.cos(b)*.5);
    const Y=y+length*(Math.sin(a)*.5+Math.sin(b)*.5);
    const points=[[x+Math.cos(a)*length*.5,y+Math.sin(a)*length*.5],[X,Y]];
    if(points[0][1]<14||Y<r+9||!clearRay(map,t.id,points,r))continue;
-   const score=range(-1.45,1.45)+soil(seed,X,Y)*.85+(Y-y)*.015+
-      (forking?0:(y-deepest*DEEP)*.006*depthBias)-(t.uses||0)*.6+
+   const spread=Math.max(0,left-X,X-right);
+   const score=range(-1.3,1.3)+soil(seed,X,Y)*1.05+
+      (probeDown?Math.max(0,Y-deepest)*.038:
+        Math.abs(X-x)*(width<210?.031:.02)+Math.min(55,spread)*.024-Math.max(0,Y-y)*.014)-
+      (shallowFork?Math.max(0,Y-114)*.021:0)-(t.uses||0)*.6+
       Math.min(1,(t.recent||0)*.25)+
       (kind==='pantry'&&env.food>0?.55:0)+(kind==='spoil'&&c.spoil.length>5?.45:0);
    if(!best||score>best.score)best={t,points,kind,r:Math.round(r),b,score};
@@ -117,7 +140,7 @@
   if(c.strategy===2){
    for(const j of c.jobs)if(j.parent===job.key)j.activity=(job.activity||0)*.45+1;
   }
-  c.spoil.push({node:index});
+  if(!job.hauled)c.spoil.push({node:index});
   if(job.kind&& !['hub','shaft'].includes(job.kind))c.rooms.push(index);
   if(job.kind==='pantry')c.pantries.push(index);
   if(job.kind==='spoil')c.dumps.push(index);
@@ -157,5 +180,5 @@
   return Math.min(base,vw/spanX,vh/spanY);
  }
  function home(vw,vh){return {x:W/2,y:(GROUND+DEEP)/2,z:Math.max(vw/W,vh/(GROUND+DEEP))};}
- globalThis.ColonyPlan=Object.freeze({W,GROUND,DEEP,newPlan,advance,pickJob,excavate,fit,home});
+ globalThis.ColonyPlan=Object.freeze({W,GROUND,DEEP,CLOCK,scoopSeconds,pelletCount,broodStage,newPlan,advance,pickJob,excavate,fit,home});
 })();
