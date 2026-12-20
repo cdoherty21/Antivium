@@ -27,7 +27,7 @@ test('a warm nursery raises brood faster than a cool one',()=>{
  const grow=heat=>JSON.parse(sim(5).run(`N=2;create();A.bio.heat=${heat};
   A.map=[{x:.5,y:0,parent:null,r:7},{x:.5,y:.6,parent:0,r:24,kind:'nursery'}];A.queen.room=1;
   A.eggs=[{id:1,state:'stored',storedAt:A.time,dev:0,dx:4,dy:10}];A.food=50;
-  for(let i=0;i<20*24;i++){A.time+=3600;stepBiology(3600)}
+  for(let i=0;i<3*24;i++){A.time+=3600;stepBiology(3600)}
   JSON.stringify(P.broodStage(A.eggs[0].dev)+' '+(A.eggs[0].dev/${DAY}).toFixed(1))`));
  const cool=grow(false),warm=grow(true);
  assert.ok(parseFloat(warm.split(' ')[1])>parseFloat(cool.split(' ')[1])*1.25,cool+' vs '+warm);
@@ -48,7 +48,7 @@ test('starvation: crops empty, larvae stall, the queen stops laying, then worker
  const {run}=sim(9,1024,600,null,true);
  const r=JSON.parse(run(`N=10;create();for(let i=0;i<4000;i++)stepColony(.25);
   A.food=0;for(const i of A.colony.pantries)A.map[i].seeds=0;A.bio.nextSeed=1e12;A.bio.crop=.01;
-  A.eggs.push({id:999,state:'stored',storedAt:A.time,dev:11*${DAY},dx:4,dy:10});
+  A.eggs.push({id:999,state:'stored',storedAt:A.time,dev:2*${DAY},dx:4,dy:10});
   for(let i=0;i<60;i++)stepBiology(60);
   const larva=A.eggs.find(e=>e.id===999),mark=larva.dev;for(let i=0;i<60;i++)stepBiology(60);
   const stalled=larva.dev===mark&&P.broodStage(mark)==='larva',status=hunger(),laying=(A.queen.state='rest',A.queen.wait=0,tickQueen(.1),A.queen.state);
@@ -79,4 +79,35 @@ test('biology state survives save and reload',()=>{
  const first=sim(4);first.run('N=4;create();A.bio.heat=true;for(let i=0;i<3000;i++)stepColony(.05);A.bio.deaths=3;store()');
  const second=sim(4,870,600,first.save());second.run('run()');
  assert.equal(second.run('JSON.stringify([A.bio.heat,A.bio.deaths,A.ants.every(u=>Number.isFinite(u.born)&&u.life>0)])'),'[true,3,true]');
+});
+
+test('foragers walk off-screen and come back carrying seeds, insect bits or plant matter',()=>{
+ const {run}=sim(8,1280,720,null,true);
+ const r=JSON.parse(run(`N=10;create();const seen={away:0,items:new Set(),offscreen:false};
+  for(let i=0;i<4*3600*4;i++){stepColony(.25);
+   for(const u of A.ants){if(u.away){seen.away++;const b=homeBox();if(u.x*P.W<b.left||u.x*P.W>b.right)seen.offscreen=true}
+    if(u.job?.type==='homebound'&&u.job.item)seen.items.add(u.job.item)}}
+  JSON.stringify({away:seen.away>0,offscreen:seen.offscreen,items:[...seen.items].sort()})`));
+ assert.ok(r.away&&r.offscreen,JSON.stringify(r));
+ assert.ok(r.items.includes('seed')&&r.items.length>=2,JSON.stringify(r));
+});
+
+test('brood capacity grows with the workforce and the device sets the population ceiling',()=>{
+ const {run}=sim(8);
+ const r=JSON.parse(run(`N=10;create();const small=broodCap();
+  for(let i=0;i<190;i++)A.ants.push({...A.ants[0],worker:100+i});const big=broodCap();
+  const p0=performance.now;let fake=0;performance.now=()=>fake;
+  fake=20000;watchLoad(30);fake=40000;for(let k=0;k<200;k++)watchLoad(30);fake=60000;watchLoad(30);const strained=perfCap;
+  fake=80000;for(let k=0;k<400;k++)watchLoad(1);fake=100000;watchLoad(1);const relaxed=perfCap;performance.now=p0;
+  JSON.stringify({small,big,strained,relaxed,count:A.ants.length})`));
+ assert.ok(r.big>r.small*5,JSON.stringify(r));
+ assert.equal(r.strained,r.count);assert.equal(r.relaxed,300);
+});
+
+test('digging slows as the colony ages: day 1 out-digs any later day',()=>{
+ const {run}=sim(21,1280,720,null,true);
+ const d=JSON.parse(run(`N=10;create();const out=[];let prev=A.map.length;
+  for(let day=0;day<6;day++){for(let i=0;i<86400*4;i++)stepColony(.25);out.push(A.map.length-prev);prev=A.map.length}
+  JSON.stringify(out)`));
+ assert.ok(d[0]>Math.max(...d.slice(2))*2,JSON.stringify(d));
 });

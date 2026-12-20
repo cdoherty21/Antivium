@@ -3,8 +3,11 @@
  'use strict';
  const W=540, GROUND=88, DEEP=312, STEP=14;
  // One rendered cut represents several mandible-sized pellets, not one bite.
+ // The whole arc (dig-out and population growth) is tuned to about a month,
+ // with the fastest change in the first days. Brood timings are at 24 °C.
  const CLOCK=Object.freeze({scoopMin:65,scoopMax:135,eggRest:20*60,
-     eggDays:10,larvaDays:11,pupaDays:10,day:86400,displayPopulation:80});
+     eggDays:1.5,larvaDays:1.7,pupaDays:1.3,day:86400,displayPopulation:300,
+     digTaper:.1}); // pause after each branch = colony age × digTaper, at most a day
  function scoopSeconds(unit){return CLOCK.scoopMin+(CLOCK.scoopMax-CLOCK.scoopMin)*clamp(unit,0,1);}
  function pelletCount(job){return job.kind&&job.kind!=='shaft'?12+Math.round(job.r*.32):5+Math.round(job.r/4);}
  function broodStage(age){
@@ -215,6 +218,9 @@
   const end=c.jobs.at(-1);
   if(end&&end.enlarge===undefined&&!end.counted){
    end.counted=true;c.stage++;c.lastTip=end.done;
+   // Digging is brisk at first and eases off as the colony ages, like real
+   // excavation rates that decay over time.
+   if(Number.isFinite(env.time))c.retryAt=Math.max(c.retryAt||0,env.time+Math.min(env.time*CLOCK.digTaper,CLOCK.day));
    c.frontier.push({id:end.done,angle:end.angle,recent:3});
    // Keep recent branches and the deepest tip available, not an ever-growing
    // list of exhausted sites.

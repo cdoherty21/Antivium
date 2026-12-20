@@ -56,11 +56,11 @@
 <script src="./queen.js"></script><script src="./colony.js"></script><script src="./biology.js"></script><script>
 const $=id=>document.getElementById(id),view=$('view'),ctx=view.getContext('2d'),bg=document.createElement('canvas'),b=bg.getContext('2d'),dlg=$('dlg'),key='antarium-mono-1',tau=2*Math.PI
 const P=ColonyPlan,W=P.W,H=P.GROUND+P.DEEP,Y=P.GROUND,CLOCK=P.CLOCK;
-let A=null,N=5,paused=false,menu=true,hidden=false,sheetOpen=false,tab='settings',fpsCap=30,lastDraw=-1e9,statsAt=0,T=0,timer,old=false,VW=540,VH=400,dirty=true,bounds,cam;
+let A=null,N=10,paused=false,menu=true,hidden=false,sheetOpen=false,tab='settings',fpsCap=30,lastDraw=-1e9,statsAt=0,T=0,timer,old=false,VW=540,VH=400,dirty=true,bounds,cam;
 let spatial=new Map();
 const chunk=104;
 function choose(n){N=n;Array.from($('numbers').children).forEach((el,i)=>el.setAttribute('aria-pressed',n===i+1))}
-for(let i=1;i<=10;i++){let btn=document.createElement('button');btn.textContent=i;btn.onclick=()=>choose(i);$('numbers').append(btn)}choose(5)
+for(let i=1;i<=10;i++){let btn=document.createElement('button');btn.textContent=i;btn.onclick=()=>choose(i);$('numbers').append(btn)}choose(10)
 function say(s){$('toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',2200)}
 function store(){if(!A)return;try{localStorage.setItem(key,JSON.stringify(A));return true}catch{say('Storage unavailable • session only')}}
 try{A=JSON.parse(localStorage.getItem(key));old=!!localStorage.getItem('antarium-v1');fpsCap=localStorage.getItem('antivium-fps')==='60'?60:30}catch{}
@@ -285,7 +285,7 @@ function go(u,p,dt){
  let diff=steer(u,Math.atan2(dy,dx),dt)
  if(u.y===0&&p.y===0)u.angle=dx<0?Math.PI:0;else if(diff>1.1)return false
  const trail=A.bio&&Number.isInteger(u.node)?Math.min(1,(A.bio.trail[u.node]||0)/3):0, pace=A.bio?Bio.activity(tempAt(u.y))*(1+.12*trail):1
- let step=Math.min(dist,u.v*dt*pace*(['haul','cache','returnseed','bury','midden'].includes(u.job?.type)?0.72:1)*(.87+.13*Math.cos(2*u.step)))
+ let step=Math.min(dist,u.v*dt*pace*(['haul','cache','returnseed','homebound','bury','midden'].includes(u.job?.type)?0.72:1)*(.87+.13*Math.cos(2*u.step)))
  u.x+=(p.x-u.x)*step/dist;u.y+=(p.y-u.y)*step/dist;u.step+=step*.76
  return false
 }
@@ -339,13 +339,21 @@ function claimScooping(j,dt,u){
  j.wait-=dt*(A.rain?1.12:1)*(A.bio?Bio.activity(tempAt(u?.y??.3)):1);
  return j.wait<=0;
 }
+const FORAGE=['seed','pickseed','returnseed','forage','outbound','away','homebound','cache'];let foragersOut=0
+function edgeX(u){const b=homeBox(),side=u.worker%2?-1:1;return (side<0?b.left-40:b.right+40)/W}
 function seekFood(u,c){
- const pantry=c.pantries.find(i=>(A.map[i].seeds||0)<10);
- if(A.food<=0||pantry===undefined)return false;
- const out=A.ants.filter(w=>['seed','pickseed','returnseed','cache'].includes(w.job?.type)).length
+ // Foragers go out every day; when the pantries are full, the haul is eaten.
+ const pantry=c.pantries.find(i=>(A.map[i].seeds||0)<14)??A.queen.room??c.pantries[0];
+ if(pantry===undefined||pantry===null)return false;
  if(A.bio&&!Bio.daylight(clockSeconds())&&hunger()==='Fed')return false;
- if(out>=Math.min(A.food,A.bio?Bio.recruits(A.bio.trail[c.root]):1))return false;
- return sendTo(u,c.root,'seed',{to:pantry});
+ // Seeds blown to the entrance are fetched first.
+ if(A.food>0&&foragersOut<Math.min(A.food,A.bio?Bio.recruits(A.bio.trail[c.root]):1))return sendTo(u,c.root,'seed',{to:pantry});
+ // Otherwise a share of the workforce heads off-screen on foraging trips;
+ // a strong entrance trail (from successful returns) sends more out.
+ const trail=A.bio?Math.min(1,(A.bio.trail[c.root]||0)/3):0;
+ const limit=Math.max(1,Math.round(A.ants.length*(.08+.12*trail)));
+ if(foragersOut>=limit)return false;
+ foragersOut++;return sendTo(u,c.root,'forage',{to:pantry});
 }
 function assign(u){
  const c=A.colony;
@@ -364,8 +372,9 @@ function assign(u){
  if(job){u.job={type:'dig',path:job.path,slot:job.j.key,parent:job.parent,wait:P.scoopSeconds(workRandom()),pelletPace:true};return;}
  if(haul()||seekFood(u,c))return;
  // Idle workers pause, groom, or inspect nearby rooms, rather than all crowding the face.
- const nearby=c.rooms.slice(-5);
- if(nearby.length&&workRandom()<.24&&sendTo(u,nearby[Math.floor(workRandom()*nearby.length)],'inspect',{wait:workRange(4,17)}))return;
+ // Large colonies spread out across every chamber instead of queuing in a few corridors.
+ const rooms=A.ants.length>40?c.rooms:c.rooms.slice(-5),settle=A.ants.length>40?.7:.24;
+ if(rooms.length&&workRandom()<settle&&sendTo(u,rooms[Math.floor(workRandom()*rooms.length)],'inspect',{wait:workRange(A.ants.length>40?40:4,A.ants.length>40?240:17)}))return;
  u.job={type:'rest',path:[],wait:workRange(3,19)};
 }
 function tick(u,dt){
@@ -387,6 +396,23 @@ function tick(u,dt){
  }
  if(j.type==='midden'){
   if(go(u,{x:j.x,y:0},dt)){A.bio.midden.push({x:j.x,at:A.time});dirty=true;delete u.job}return
+ }
+ if(j.type==='outbound'){
+  if(go(u,{x:j.x,y:0},dt)){j.type='away';j.wait=workRange(8,35)*60;u.away=true}return
+ }
+ if(j.type==='away'){
+  j.wait-=dt;if(j.wait>0)return
+  // What harvester ants bring home: mostly seeds, some insect bits and plant matter.
+  const roll=workRandom();j.item=roll<.18?null:roll<.72?'seed':roll<.88?'insect':'plant'
+  u.away=false;j.type='homebound';u.angle=u.x<A.roots[0]?0:Math.PI;return
+ }
+ if(j.type==='homebound'){
+  if(go(u,A.map[c.root],dt)){
+   u.node=c.root
+   if(!j.item){delete u.job;return}
+   const to=j.item==='insect'&&A.queen.room!==null?A.queen.room:j.to
+   sendTo(u,to,'cache',{to,item:j.item})
+  }return
  }
  if(j.type==='pickseed'){
   if(go(u,{x:j.x,y:0},dt)){if(A.food>0){A.food--;j.type='returnseed';}else delete u.job;}return
@@ -427,13 +453,19 @@ function tick(u,dt){
   }else A.map[j.to].deposits=Math.min(12,(A.map[j.to].deposits||0)+1);
   dirty=true;
   if(j.rest)u.job={type:'rest',path:[],wait:workRange(2,9)};else delete u.job
+ }else if(j.type==='forage'){
+  u.job={type:'outbound',path:[],to:j.to,x:edgeX(u)}
  }else if(j.type==='seed'){
   if(A.food>0)u.job={type:'pickseed',path:[],to:j.to??c.pantries.at(-1),x:A.roots[0]+((A.food-1)%5-2)*4/W};
   else delete u.job
  }else if(j.type==='rest'||j.type==='inspect'){
   j.wait-=dt;if(j.wait<=0)delete u.job
  }else if(j.type==='cache'){
-  A.map[j.to].seeds=Math.min(14,(A.map[j.to].seeds||0)+1);delete u.job;
+  // Insect prey is fed straight to the larvae; seeds and plant bits are stored.
+  const room=A.map[j.to]
+  if(A.bio&&(j.item==='insect'||room.kind!=='pantry'||(room.seeds||0)>=14))A.bio.crop=Math.min(A.bio.crop+(j.item==='insect'?3:1),Bio.cropCapacity(A.ants.length,larvae())*1.5)
+  else room.seeds=(room.seeds||0)+1
+  delete u.job;
  }else delete u.job
 }
 function drawRooms(){
@@ -529,7 +561,7 @@ function stepBiology(dt){
  const q=A.queen;
  if(!A.ants.length&&q.room!==null){
   const e=A.eggs.find(x=>x.state==='fresh'||x.state==='carried')
-  if(e){const n=A.eggs.filter(x=>x.state==='stored').length;Object.assign(e,{state:'stored',storedAt:A.time,dev:0,dx:4+(n%3)*4,dy:10+Math.floor(n/3)*3})}
+  if(e)Object.assign(e,{state:'stored',storedAt:A.time,dev:0,...broodSlot(A.eggs.filter(x=>x.state==='stored').length)})
  }
 }
 function colonyStats(){
@@ -539,7 +571,8 @@ function colonyStats(){
  return [['Workers',A.ants.length+' · 1 queen'+(b.starve>0?' (not laying)':'')],
   ['Brood',stages.egg+' eggs · '+stages.larva+' larvae · '+stages.pupa+' pupae'],
   ['Nest',(c?.rooms.length||0)+' rooms · '+A.map.length+' digs · '+(c?.mature?'complete':'growing')],
-  ['Food',stored+' stored · '+A.food+' on surface'],['Condition',hunger()],
+  ['Food',stored+' stored · '+A.food+' on surface'],['Foragers',A.ants.filter(u=>u.away).length+' off-screen · '+foragersOut+' foraging'],['Condition',hunger()],
+  ['Population cap',Math.min(CLOCK.displayPopulation,perfCap)+(perfCap<CLOCK.displayPopulation?' (limited by this device)':'')],
   ['Nursery',nestTemp().toFixed(1)+' °C'+(b.heat?' · heat mat on':'')],
   ['Clock',String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+' · '+(Bio.daylight(sec)?'day':'night')],
   ['Deaths',b.deaths+' · '+b.midden.length+' on refuse pile'],
@@ -577,12 +610,16 @@ function tickQueen(dt){
   if(Math.abs(diff)<.06){q.angle=0;q.state='rest'}
  }else if(q.state==='rest'){
   q.wait-=dt
-  if(q.wait<=0&&!(A.bio?.starve>0)&&A.eggs.length<qr.maxEggs&&!A.eggs.some(e=>e.state==='fresh'||e.state==='carried')){q.state='lay';q.layTime=0}
+  if(q.wait<=0&&!(A.bio?.starve>0)&&A.eggs.length<broodCap()&&!A.eggs.some(e=>e.state==='fresh'||e.state==='carried')){q.state='lay';q.layTime=0}
  }else if(q.state==='lay'){
   Q.advanceLay(q,dt,()=>A.eggs.push({id:(A.nextEggId=(A.nextEggId||0)+1),state:'fresh',dx:-15,dy:5}))
   if(q.state==='rest')q.wait=CLOCK.eggRest
  }
 }
+// Nurses can tend more brood as the workforce grows.
+function broodCap(){return Math.min(220,12+Math.floor(A.ants.length*.6))}
+// Brood piles spiral out from the nursery centre and stay inside the room.
+function broodSlot(n){const r=A.map[A.queen.room]?.r||22,a=n*2.39996,d=Math.min(r-4,2.4*Math.sqrt(n+1));return {dx:Math.round(Math.cos(a)*d*1.25),dy:Math.round(4+Math.sin(a)*d*.55)}}
 function roomPoint(dx,dy){
  const p=A.map[A.queen.room]
  return {x:p.x+dx/W,y:p.y+dy/(H-Y)}
@@ -599,7 +636,7 @@ function tickBrood(u,dt){
  if(b.stage==='approach'){
   if(e&&go(u,roomPoint(e.dx,e.dy),dt)){e.state='carried';b.stage='carry'}
  }else if(b.stage==='carry'){
-  const n=A.eggs.filter(x=>x.state==='stored').length, dx=4+(n%3)*4,dy=10+Math.floor(n/3)*3
+  const {dx,dy}=broodSlot(A.eggs.filter(x=>x.state==='stored').length)
   if(go(u,roomPoint(dx,dy),dt)){Object.assign(e,{dx,dy,state:'stored',storedAt:A.time,dev:0});b.stage='center'}
  }else if(b.stage==='center'){
   if(go(u,A.map[room],dt)){u.node=room;b.path=Q.route(A.map,room,b.origin)||[];b.stage='return'}
@@ -623,7 +660,7 @@ function paintQueen(){
 }
 function matureBrood(){
  const q=A.queen;
- if(A.ants.length>=CLOCK.displayPopulation||q.room===null)return;
+ if(A.ants.length>=Math.min(CLOCK.displayPopulation,perfCap)||q.room===null)return;
  const e=A.eggs.find(x=>x.state==='stored'&&P.broodStage(devOf(x))==='adult');
  if(!e)return;
  A.eggs=A.eggs.filter(x=>x!==e);
@@ -639,6 +676,7 @@ function rainfall(){
 }
 function stepColony(dt){
  A.time+=dt;A.rain=Math.max(0,A.rain-dt);prepareColony();
+ foragersOut=0;for(const u of A.ants)if(FORAGE.includes(u.job?.type))foragersOut++
  if(A.colony)P.advance(A.colony,A.map,A.seed,{food:A.food,time:A.time,box:homeBox()});
  tickQueen(dt);for(let u of A.ants)tick(u,dt);matureBrood();if(A.bio)stepBiology(dt)
 }
@@ -654,6 +692,12 @@ function drawAnt(x,y,a,f,load){
  ctx.setTransform(1,0,0,1,0,0)
  ctx.drawImage(s,Math.round(VW/2+(Math.round(x)-cam.x)*cam.z-s.width/2),Math.round(VH/2+(Math.round(y)-cam.y)*cam.z-s.height/2))
  transform(ctx)
+}
+function paintItem(g,x,y,it){
+ g.fillStyle='black'
+ if(it==='insect'){disk(g,x,y,2,1);dot(g,x-3,y);dot(g,x+3,y);dot(g,x-2,y-2);dot(g,x+2,y-2);dot(g,x-2,y+2);dot(g,x+2,y+2)}
+ else if(it==='plant'){line(g,x-3,y+1,x+3,y-1);dot(g,x-1,y-2);dot(g,x+1,y+2)}
+ else disk(g,x,y,2,1)
 }
 function paintBody(g,x,y){g.fillStyle='black';disk(g,x,y,2,1);dot(g,x-2,y-2);dot(g,x+2,y-2);dot(g,x,y-3)}
 function drawTrails(){
@@ -672,7 +716,7 @@ function drawSky(){
 function frame(t){
  // Desk displays rarely need 60 fps; the Pi saver setting halves the work.
  if(t-lastDraw<1000/fpsCap-2){requestAnimationFrame(frame);return}
- lastDraw=t
+ lastDraw=t;const work=performance.now()
  let dt=clamp((t-last)/1000,0,.25);last=t;T+=dt
  if(menu){
  ctx.setTransform(1,0,0,1,0,0);renderGround();ctx.drawImage(bg,0,0)
@@ -683,19 +727,31 @@ function frame(t){
  for(const z of A.bio.corpses)paintBody(ctx,...xy(z))
  if(A.rain){ctx.fillStyle='black';for(let i=0;i<W/6;i++)line(ctx,(i*67)%W,(i*39+A.time*95)%Y,(i*67)%W-1,(i*39+A.time*95)%Y+3)}
  for(let i=0;i<A.food;i++){ctx.fillStyle='black';disk(ctx,W*A.roots[i%A.roots.length]+(i%5-2)*4,Y-5-Math.floor(i/5)*3,2,1)}
- for(let u of A.ants){let [x,y]=xy(u),q=u.job?.type==='dig'&&!u.job.path.length&&A.time%4<1.35?Math.sin(A.time*13)*.65:0
+ for(let u of A.ants){if(u.away)continue;let [x,y]=xy(u),q=u.job?.type==='dig'&&!u.job.path.length&&A.time%4<1.35?Math.sin(A.time*13)*.65:0
  const lane=u.job?.path?.length&&u.y>.004?1.9:0, px=x+Math.cos(u.angle)*q-Math.sin(u.angle)*lane;
  const py=y-8*Math.max(0,1-u.y*(H-Y)/10)+q+Math.cos(u.angle)*lane
  drawAnt(px,py,u.angle,u.step,!u.brood&&u.job?.type==='haul')
  if(u.brood?.stage==='carry')paintEgg(ctx,px+Math.cos(u.angle)*8,py+Math.sin(u.angle)*8)
- if(['returnseed','cache'].includes(u.job?.type)){ctx.fillStyle='black';disk(ctx,px+Math.cos(u.angle)*8,py+Math.sin(u.angle)*8,2,1)}
+ const it=u.job?.item??(u.job?.type==='returnseed'||u.job?.type==='cache'?'seed':null)
+ if(it&&['returnseed','homebound','cache'].includes(u.job.type))paintItem(ctx,px+Math.cos(u.angle)*8,py+Math.sin(u.angle)*8,it)
  if(['bury','midden'].includes(u.job?.type))paintBody(ctx,px+Math.cos(u.angle)*9,py+Math.sin(u.angle)*9)}
  paintQueen()
  let text=A.ants.length+'W · 1Q · '+A.eggs.length+'B · '+(A.colony?.rooms.length||0)+'R · '+Math.round(nestTemp())+'°'
  if(sheetOpen&&tab==='settings'&&performance.now()-statsAt>1000)renderStats()
  if($('read').textContent!==text)$('read').textContent=text
+ watchLoad(performance.now()-work)
  }
  requestAnimationFrame(frame)
+}
+// The colony grows until this device starts to strain: if a frame's work
+// takes over ~55% of its time budget, the queen stops adding workers.
+let perfCap=CLOCK.displayPopulation,loadMs=0,loadAt=0
+function watchLoad(ms){
+ loadMs=loadMs?loadMs*.97+ms*.03:ms
+ const now=performance.now();if(now-loadAt<10000)return;loadAt=now
+ const budget=1000/fpsCap
+ if(loadMs>budget*.55)perfCap=Math.max(40,Math.min(perfCap,A.ants.length))
+ else if(loadMs<budget*.3)perfCap=CLOCK.displayPopulation
 }
 size();ui();requestAnimationFrame(frame)
 </script></html>

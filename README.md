@@ -27,6 +27,27 @@ The colony runs at desk-display pace while its tab is visible and unpaused.
 Watch for soil and seed trips first, then check back hours later for changes
 to the nest. There is no catch-up or fast-forward. See [nest behavior](docs/nest-behavior.md).
 
+## A month-long arc
+
+A new colony starts with 10 workers (choose 1–10 on the start screen). The
+whole arc takes about a month of running time, with the biggest changes in
+the first days:
+
+- **Digging** is brisk at first and eases off: the pause after each finished
+  branch grows with colony age (up to a day). Roughly a quarter of the nest is
+  dug on day 1 and most of it in the first two weeks; it completes around
+  weeks 3–5.
+- **Population** grows in brood waves about every 6 days (egg, larva and pupa
+  take 1.5, 1.7 and 1.3 days at 24 °C). Nurses can tend more brood as the
+  workforce grows, so a colony goes from 10 to about 300 workers in a month.
+- **Foraging** trips leave by day: foragers climb out, walk off either edge of
+  the screen and return minutes later with seeds, insect bits (fed to the
+  larvae) or plant matter. Good hauls strengthen the entrance trail and send
+  more foragers out.
+- **Population cap**: up to 300 workers, lower if this device strains. The
+  game watches its own frame time and the queen stops adding workers when a
+  frame's work passes about 55% of its budget.
+
 ## A finished nest
 
 Tunnels grow only inside the soil visible on the Home view of the screen the

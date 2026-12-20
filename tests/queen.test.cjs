@@ -14,7 +14,7 @@ for(const [n,w,h,seed] of [[1,390,844,3],[5,1366,768,10],[10,1280,720,42]])test(
  const {run}=sim(seed,w,h);
  const result=JSON.parse(run(`N=${n};create();let visited=new Set(), statuses=new Set(), lowers=new Set();let startX=A.queen.x,startY=A.queen.y;
  for(let i=0;i<14000;i++){stepColony(.05);visited.add(A.queen.state);A.eggs.forEach(e=>statuses.add(e.state));lowers.add(Q.pose(A.queen));}
- JSON.stringify({states:[...visited],statuses:[...statuses],lowers:[...lowers],workers:A.ants.length,moved:Math.hypot(A.queen.x-startX,A.queen.y-startY)>.01,digs:A.map.length,cap:A.eggs.length<=8})`));
+ JSON.stringify({states:[...visited],statuses:[...statuses],lowers:[...lowers],workers:A.ants.length,moved:Math.hypot(A.queen.x-startX,A.queen.y-startY)>.01,digs:A.map.length,cap:A.eggs.length<=broodCap()})`));
  assert.equal(result.workers,n);assert.ok(result.moved&&result.digs>6&&result.cap);
  assert.ok(result.states.includes('travel')&&result.states.includes('lay'));
  assert.ok(result.lowers.includes(4));assert.deepEqual(result.statuses,['fresh','carried','stored']);
@@ -150,12 +150,13 @@ test('a legacy job in progress keeps its tunnel and converts the next scoop to r
  after.run(`let j={wait:.2};claimScooping(j,.25);if(!j.pelletPace||j.wait<64)throw Error('instant legacy scoop');`);
 });
 
-test('brood develops through egg, larva and pupa over weeks; an adult hatches only once',()=>{
+test('brood develops through egg, larva and pupa in under a week; an adult hatches only once',()=>{
  const {run}=sim(11,1024,600,null,true);
- assert.equal(run("JSON.stringify([0,10,21,30,31].map(d=>P.broodStage(d*CLOCK.day)))"),'["egg","larva","pupa","pupa","adult"]');
+ // 1.5 + 1.7 + 1.3 days at 24 °C, compressed so a colony grows up in about a month.
+ assert.equal(run("JSON.stringify([0,1.5,3.2,4.4,4.5].map(d=>P.broodStage(d*CLOCK.day)))"),'["egg","larva","pupa","pupa","adult"]');
  const state=JSON.parse(run(`N=1;create(); A.map=[{x:.5,y:.3,r:26,parent:null,kind:'nursery'}]; A.queen.room=0;
  A.eggs=[{id:1,state:'stored',storedAt:0}];
- A.time=31*CLOCK.day-1;matureBrood();const before=A.ants.length;
+ A.time=4.5*CLOCK.day-1;matureBrood();const before=A.ants.length;
  A.time++;matureBrood();matureBrood();
  JSON.stringify([before,A.ants.length,A.eggs.length,A.ants.at(-1).node])`));
  assert.deepEqual(state,[1,2,0,0]);
