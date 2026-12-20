@@ -174,13 +174,34 @@ test('early frontier usually expands sideways around a starter shaft across dist
 });
 
 
-test('after six simulated hours a desk colony has branched much wider than it has dug deep',()=>{
- const {run}=sim(42,1024,600,null,true);
- const stats=JSON.parse(run(`N=10;create();
- for(let i=0;i<86400;i++)stepColony(.25);
- const xs=A.map.map(p=>p.x*P.W),ys=A.map.map(p=>p.y*P.DEEP);
- JSON.stringify({width:Math.max(...xs)-Math.min(...xs),depth:Math.max(...ys),rooms:A.colony.rooms.length,
-  connected:A.map.every((p,i)=>i===0?p.parent===null:Number.isInteger(p.parent)&&p.parent<i)})
- `));
- assert.ok(stats.connected&&stats.rooms>=2&&stats.width>=stats.depth*1.6,JSON.stringify(stats));
+test('after six simulated hours a desk colony grows both down and out, differently per seed',()=>{
+ const grow=seed=>JSON.parse(sim(seed,1024,600,null,true).run(`N=10;create();
+  for(let i=0;i<86400;i++)stepColony(.25);
+  const xs=A.map.map(p=>p.x*P.W),ys=A.map.map(p=>p.y*P.DEEP);
+  JSON.stringify({width:Math.max(...xs)-Math.min(...xs),depth:Math.max(...ys),rooms:A.colony.rooms.length,
+   connected:A.map.every((p,i)=>i===0?p.parent===null:Number.isInteger(p.parent)&&p.parent<i)})`));
+ const a=grow(42),b=grow(7);
+ for(const s of [a,b]){
+  assert.ok(s.connected&&s.rooms>=2,JSON.stringify(s));
+  // Neither flat nor a single plunge: depth and breadth stay within ~2.5x of each
+  // other, measured against the 540×312 Home frame.
+  const ratio=(s.depth/312)/(s.width/540);
+  assert.ok(ratio>.4&&ratio<2.5,JSON.stringify({...s,ratio}));
+ }
+ assert.notDeepEqual([a.width,a.depth],[b.width,b.depth]);
+});
+
+test('the dig planner aims about as many tunnels down as sideways, with each nest unique',()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),ctx={Math,Object,Array,Number,Set,Map,JSON,Infinity};
+ vm.createContext(ctx);ctx.globalThis=ctx;
+ for(const f of ['queen.js','colony.js'])vm.runInContext(fs.readFileSync('dist/'+f,'utf8'),ctx);
+ const P=ctx.ColonyPlan,shapes=[];let down=0,all=0;
+ for(let seed=1;seed<=24;seed++){
+  const map=[{x:.5,y:0,parent:null,r:7}],c=P.newPlan(0);
+  for(let g=0;c.stage<25&&g<4000;g++){P.advance(c,map,seed*7919,{food:0});for(const j of c.jobs){const par=j.parent==='anchor'?c.anchor:c.jobs[j.parent].done;if(j.done===undefined&&par!==undefined){j.claim=1;P.excavate(c,map,j,par,1)}}}
+  for(const p of map.slice(1)){const q=map[p.parent];all++;if(Math.abs((p.y-q.y)*312)>Math.abs((p.x-q.x)*540))down++}
+  shapes.push(map.length+':'+Math.round(Math.max(...map.map(p=>p.y))*312));
+ }
+ assert.ok(down/all>.35&&down/all<.65,'downward share '+(down/all).toFixed(2));
+ assert.equal(new Set(shapes).size,shapes.length);
 });

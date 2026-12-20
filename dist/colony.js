@@ -55,14 +55,18 @@
   const rootX=point(map[c.root])[0];
   let left=rootX,right=rootX,deepest=0;
   for(const p of map){const [px,py]=point(p);left=Math.min(left,px);right=Math.max(right,px);deepest=Math.max(deepest,py);}
-  // Prefer vacant soil at the flanks. As the nest broadens, occasional deeper
-  // exploratory branches expose a new band. Neither side is a mirrored template.
-  const width=right-left, young=c.stage<9;
-  const probeDown=c.stage>=5&&rand()<(young?.16:.26);
-  const shallowFork=young&&!probeDown;
-  const leftWeight=clamp((right+left-2*rootX)/250,-.55,.55);
+  // Each colony has its own preferred shape (some broad, some deep) drawn
+  // from its seed. Branches are aimed anywhere from sideways to straight down,
+  // and the score favours whichever dimension is lagging that target, plus
+  // open soil away from existing tunnels, so growth stays balanced but varied.
+  const temper=((Math.imul(seed^0x5bd1e995,2654435761)>>>0)/4294967296);
+  const aspect=.85+.7*temper; // >1 favours breadth, <1 favours depth
+  const half=Math.max(rootX-left,right-rootX,1);
+  const lag=clamp((half/(W/2))-(deepest/DEEP)*aspect,-1,1); // >0: too broad, dig deeper
+  const sideBias=clamp((right+left-2*rootX)/250,-.55,.55); // fill the thinner flank
   const forkSites=frontier.filter(t=>t.id!==c.root&&t.id!==c.lastTip&&(t.uses||0)===1);
-  const wantsFork=forkSites.length>0&&(c.sinceFork>=3||rand()<(shallowFork?.72:.48));
+  const wantsFork=forkSites.length>0&&(c.sinceFork>=3||rand()<.55);
+  const vacancy=(X,Y)=>{let m=80;for(const p of map){const [px,py]=point(p);m=Math.min(m,Math.hypot(px-X,py-Y)-(p.r||7))}return Math.max(0,m)};
   let best=null;
   for(let trial=0;trial<64;trial++){
    const forking=wantsFork&&trial<48;
@@ -73,23 +77,23 @@
    const kind=needsBrood?'nursery':needsFood?'pantry':needsDump&&rand()<.65?'spoil':
       rand()<.45?'shaft':rand()<.55?'rest':rand()<.5?'pantry':'spoil';
    const r=kind==='nursery'?range(22,28):kind==='shaft'?range(7,9):range(12,22);
-   const side=rand()<.5+leftWeight*.5?-1:1;
-   const sideways=side===1?range(-.43,.64):range(2.5,3.57);
+   // Fresh headings cover the whole lower half-circle; continuations bend from
+   // the tip's heading. Left/right is chosen against whichever flank is fuller.
+   const fresh=forking||trial%2===0;
+   const flip=rand()<.5+sideBias*.5;
+   const lower=range(-.43,Math.PI/2);
    const a=t.id===c.root?range(.64,2.52):
-     (forking||(!probeDown&&trial%4!==0))?sideways:
-     probeDown&&trial%3!==0?range(.67,2.47):clamp(t.angle+range(-1.28,1.28),-.43,Math.PI+.43);
+     fresh?(flip?Math.PI-lower:lower):clamp(t.angle+range(-1.1,1.1),-.43,Math.PI+.43);
    const length=t.id===c.root?range(43,69):range(35,91);
-   const b=a+range(-.77,.77);
+   const b=a+range(-.6,.6);
    const X=x+length*(Math.cos(a)*.5+Math.cos(b)*.5);
    const Y=y+length*(Math.sin(a)*.5+Math.sin(b)*.5);
    const points=[[x+Math.cos(a)*length*.5,y+Math.sin(a)*length*.5],[X,Y]];
    if(points[0][1]<14||Y<r+9||!clearRay(map,t.id,points,r))continue;
-   const spread=Math.max(0,left-X,X-right);
-   const score=range(-1.3,1.3)+soil(seed,X,Y)*1.05+
-      (probeDown?Math.max(0,Y-deepest)*.038:
-        Math.abs(X-x)*(width<210?.031:.02)+Math.min(55,spread)*.024-Math.max(0,Y-y)*.014)-
-      (shallowFork?Math.max(0,Y-114)*.021:0)-(t.uses||0)*.6+
-      Math.min(1,(t.recent||0)*.25)+
+   const grewDown=Math.max(0,Y-deepest)/DEEP, grewOut=Math.max(0,left-X,X-right)/(W/2);
+   const score=range(-1.1,1.1)+soil(seed,X,Y)*.9+
+      lag*(grewDown-grewOut)*18+Math.min(60,vacancy(X,Y))*.03-
+      (t.uses||0)*.6+Math.min(1,(t.recent||0)*.25)+
       (kind==='pantry'&&env.food>0?.55:0)+(kind==='spoil'&&c.spoil.length>5?.45:0);
    if(!best||score>best.score)best={t,points,kind,r:Math.round(r),b,score};
   }
