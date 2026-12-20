@@ -29,3 +29,11 @@ Run `node scripts/brand-assets.cjs` to regenerate these variants from the
 approved file. The old internal save keys remain for compatibility.
 
 Run `node --test tests/*.test.cjs` to verify the application.
+
+## Physical habitat
+
+[`hardware/`](hardware/README.md) has a double-sided desk enclosure for this app: two 10.1"
+Raspberry Pi Touch Display 2 panels back to back in a white printed case, driven by one
+Raspberry Pi 5. The rear screen mirrors the front so the colony looks like it is behind glass.
+It includes blueprints (PDF/SVG), a wiring schematic, a Blender model, printable STLs and the
+generators.
