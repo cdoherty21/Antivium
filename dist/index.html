@@ -28,6 +28,13 @@
 #dlg .settings-brand{width:min(100%,174px);margin:0 auto 8px}
 #controls:has(#control-panel:not([hidden]))~#toast{bottom:max(189px,calc(env(safe-area-inset-bottom) + 187px))}
 @media(max-height:480px){#logo{width:78%}}
+html.appliance #start,html.appliance header,html.appliance #controls,html.appliance #toast{display:none!important}
+html.appliance #view{cursor:none}
+#boot{position:fixed;inset:0;background:white;display:flex;align-items:center;justify-content:center;z-index:3}
+#boot img{width:min(58vw,92vh*5.48);height:auto}
+#shade{position:fixed;inset:0;background:black;opacity:0;pointer-events:none;z-index:4}
+#shade p{position:absolute;left:0;right:0;bottom:4vh;margin:0;text-align:center;color:#555;font-size:12px;letter-spacing:.08em}
+#bar{position:fixed;left:6vw;bottom:2.4vh;height:max(4px,.9vh);width:0;background:white;outline:2px solid black;z-index:2}
 </style>
 <canvas id=view></canvas>
 <section id=start><main>
@@ -44,8 +51,10 @@
 <nav aria-label="Simulation"><button id=feed>Feed</button><button id=rain>Rain</button><button id=pause aria-label="Pause">Ⅱ</button><button id=hide aria-label="Hide all controls" title="Hide all controls">⛶</button></nav>
 </div>
 </section>
+<div id=boot hidden><img class=brand-art src="./brand/logo-black-transparent.svg" width=1618 height=295 alt="ANTIVIUM"></div>
+<div id=bar hidden></div><div id=shade><p hidden>DEMO · HOLD P TO TURN ON · HOLD R TO RESET</p></div>
 <dialog id=dlg></dialog><div id=toast role=status></div>
-<script src="./queen.js"></script><script src="./colony.js"></script><script>
+<script src="./queen.js"></script><script src="./colony.js"></script><script src="./appliance.js"></script><script>
 const $=id=>document.getElementById(id),view=$('view'),ctx=view.getContext('2d'),bg=document.createElement('canvas'),b=bg.getContext('2d'),dlg=$('dlg'),key='antarium-mono-1',tau=2*Math.PI
 const P=ColonyPlan,W=P.W,H=P.GROUND+P.DEEP,Y=P.GROUND,CLOCK=P.CLOCK;
 let A=null,N=5,paused=false,menu=true,hidden=false,controlsOpen=false,T=0,timer,old=false,VW=540,VH=400,dirty=true,bounds,cam;
@@ -56,7 +65,8 @@ for(let i=1;i<=10;i++){let btn=document.createElement('button');btn.textContent=
 function say(s){$('toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',2200)}
 function store(){if(!A)return;try{localStorage.setItem(key,JSON.stringify(A));return true}catch{say('Storage unavailable • session only')}}
 try{A=JSON.parse(localStorage.getItem(key));old=!!localStorage.getItem('antarium-v1')}catch{}
-setInterval(store,10000);onpagehide=store;document.onvisibilitychange=()=>{if(document.hidden)store()}
+const APPLIANCE=/(^|[?&])appliance([=&]|$)/.test(globalThis.location?.search||''),REAR=/(^|[?&])side=rear(&|$)/.test(globalThis.location?.search||'')
+if(!APPLIANCE){setInterval(store,10000);onpagehide=store;document.onvisibilitychange=()=>{if(document.hidden)store()}}
 const rand=(lo,hi)=>lo+Math.random()*(hi-lo),clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
 function dot(g,x,y,s=1){g.fillRect(Math.round(x),Math.round(y),s,s)}
 function line(g,x,y,X,Z,w=1){let n=Math.ceil(Math.hypot(X-x,Z-y))||1;for(let i=0;i<=n;i++)dot(g,x+(X-x)*i/n,y+(Z-y)*i/n,w)}
@@ -477,13 +487,14 @@ function matureBrood(){
  A.ants.push({x:p.x,y:p.y,root:0,node:q.room,worker,state:'ready',angle:0,step:0,v:workRange(23,35)});
 }
 function stepColony(dt){
- A.time+=dt;A.rain=Math.max(0,A.rain-dt);prepareColony();
+ A.time+=dt;A.rain=Math.max(0,A.rain-dt);if(APPLIANCE)AntAppliance.nature(A);prepareColony();
  if(A.colony)P.advance(A.colony,A.map,A.seed,{food:A.food});
  tickQueen(dt);for(let u of A.ants)tick(u,dt);matureBrood()
 }
 let last=performance.now()
 function frame(t){
  let dt=clamp((t-last)/1000,0,.25);last=t;T+=dt
+ if(APPLIANCE)applianceFrame(dt)
  if(menu){
  ctx.setTransform(1,0,0,1,0,0);renderGround();ctx.drawImage(bg,0,0)
  for(let i=0;i<3;i++)insect(ctx,((i*.31+T*.022+.06)%1)*VW,VH*.87-6,0,T*8+i,T,false)
@@ -503,6 +514,31 @@ function frame(t){
  if($('read').textContent!==text)$('read').textContent=text
  }
  requestAnimationFrame(frame)
+}
+/* Appliance mode (?appliance, ?appliance&side=rear): the two-button device, keyboard P = power, R = reset. */
+const powerKey='antivium-appliance-on',keys={power:false,reset:false};let M=null,fitted=''
+function applianceFrame(dt){
+ for(const e of AntAppliance.step(M,keys,dt)){
+  if(e==='wake'){try{A=JSON.parse(localStorage.getItem(key))}catch{A=null}if(A)run();else create();localStorage.setItem(powerKey,'1')}
+  else if(e==='reset'){localStorage.removeItem(key);A=null;create()}
+  else if(e==='save')store()
+  else if(e==='sleep')localStorage.setItem(powerKey,'0')
+ }
+ paused=M.scene!=='farm'
+ if(A&&!menu){
+  if(!A.colony?.unlocked){if(!cam.home)resetView()}
+  else{const k=[bounds.left,bounds.right,bounds.bottom,VW,VH].map(Math.round).join();if(k!==fitted){fitted=k;fitView()}}
+ }
+ $('boot').hidden=M.scene!=='logo';$('view').style.transform=REAR&&M.scene==='farm'?'scaleX(-1)':''
+ $('shade').style.opacity=String(1-M.light);$('shade').firstChild.hidden=M.state!=='off'
+ $('bar').hidden=M.bar===null;if(M.bar!==null)$('bar').style.width=(88*M.bar)+'vw'
+}
+if(APPLIANCE){
+ document.documentElement.classList.add('appliance');N=AntAppliance.RULES.workers
+ M=AntAppliance.machine(localStorage.getItem(powerKey)==='1')
+ const set=(e,v)=>{const k=e.key.toLowerCase();if(k==='p')keys.power=v;else if(k==='r')keys.reset=v;else return;e.preventDefault()}
+ addEventListener('keydown',e=>set(e,true));addEventListener('keyup',e=>set(e,false))
+ addEventListener('blur',()=>{keys.power=keys.reset=false})
 }
 size();ui();requestAnimationFrame(frame)
 </script></html>

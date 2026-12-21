@@ -9,6 +9,11 @@ centred on the top border of **both** faces.
 > **Also see [`esp32-p4/`](esp32-p4/README.md):** a freestanding appliance edition with no base,
 > no Pi and no OS. Two Waveshare ESP32-P4 10.1" boards sit back to back in a 50 mm slab and run
 > on one USB-C cable.
+>
+> **And [`budget/`](budget/README.md): the under-$100 edition.** One ESP32-P4 module drives two
+> bare 10.1" TTL panels (the rear one mirrored by its own scan pin). No touch, two buttons
+> (hold POWER, poke-and-hold RESET), auto-save and resume. About $94 for a prototype.
+> Its firmware is in [`../firmware/`](../firmware/README.md).
 
 ![Hero render](renders/01-hero.png)
 

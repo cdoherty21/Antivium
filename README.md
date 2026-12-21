@@ -41,3 +41,16 @@ generators.
 [`hardware/esp32-p4/`](hardware/esp32-p4/README.md) is a freestanding appliance version with no
 Pi and no OS: two Waveshare ESP32-P4 10.1" boards back to back in a 50 mm slab, powered by one
 USB-C cable, with its own schematic, blueprints, Blender model and stability estimate.
+
+[`hardware/budget/`](hardware/budget/README.md) is the **under-$100 edition**. One ESP32-P4
+module drives two bare 10.1" TTL panels. There is no touch and there are only two buttons: hold
+POWER to turn it on or off, and poke and hold the recessed RESET for a new random farm. It saves
+and resumes by itself, and every farm starts with 6 workers and a queen. Its firmware is in
+[`firmware/`](firmware/README.md): a C port of this app that matches the browser simulation
+bit for bit, with PC tests (`make -C firmware/host test`).
+
+## Appliance mode (preview of the device in a browser)
+
+Open `index.html?appliance` for the front face or `index.html?appliance&side=rear` for the
+mirrored rear face. There is no menu and no controls. Hold **P** to act as the power button (2 s
+on, 3 s off) and **R** to act as the recessed reset (5 s, new random farm).

@@ -1,0 +1,346 @@
+/* Canvas-faithful drawing of the farm: see render.h. Every drawing routine mirrors a function in
+ * dist/index.html or dist/queen.js (dot, line, disk, insect, renderGround, drawRooms, paintQueen, paint). */
+#include "render.h"
+#include "logo_bitmap.h"
+#include <tgmath.h>   /* type-generic: float maths on the single-precision FPU */
+#include <stdlib.h>
+#include <string.h>
+
+#define PI 3.14159265358979323846
+#define TAU (2 * PI)
+#define W FARM_W
+#define Y FARM_GROUND
+#define H FARM_H
+#define SS 5                       /* vertical sub-scanlines per pixel for anti-aliasing */
+typedef float real;         /* build with -fsingle-precision-constant on the device */
+
+static real clampd(real v, real a, real b) { return v < a ? a : v > b ? b : v; }
+static real maxd(real a, real b) { return a > b ? a : b; }
+static real mind(real a, real b) { return a < b ? a : b; }
+static real jround(real v) { return floor(v + 0.5); }
+
+/* ------------------------------------------------------------------ 2D canvas state */
+typedef struct { real a, b, c, d, e, f; } mat_t;        /* canvas setTransform(a,b,c,d,e,f) */
+static mat_t M;
+static gray_t *G;
+static uint8_t ink = 0;
+enum { OVER, LIGHTEN };
+static int mode = OVER;
+
+static void translate(real x, real y) { M.e += M.a * x + M.c * y; M.f += M.b * x + M.d * y; }
+static void rotate(real r) {
+    real s = sin(r), c = cos(r), a = M.a, b = M.b;
+    M.a = a * c + M.c * s; M.b = b * c + M.d * s; M.c = M.c * c - a * s; M.d = M.d * c - b * s;
+}
+static void scale(real x, real y) { M.a *= x; M.b *= x; M.c *= y; M.d *= y; }
+static void apply(real x, real y, real *X, real *Yo) { *X = M.a * x + M.c * y + M.e; *Yo = M.b * x + M.d * y + M.f; }
+
+/* ------------------------------------------------------------------ anti-aliased polygon fill (even-odd) */
+static float cov[VIEW_W + 2];
+static void add_span(real xa, real xb, float w, int x0, int x1) {
+    if (xa < x0) xa = x0;
+    if (xb > x1 + 1) xb = x1 + 1;
+    if (xb <= xa) return;
+    int ia = (int)xa, ib = (int)xb;
+    if (ia == ib) { cov[ia] += (float)(xb - xa) * w; return; }
+    cov[ia] += (float)(ia + 1 - xa) * w;
+    for (int i = ia + 1; i < ib; i++) cov[i] += w;
+    if (ib <= x1) cov[ib] += (float)(xb - ib) * w;
+}
+static void fill_poly(const real *p, int n) {        /* p: n device-space points */
+    real minx = p[0], maxx = p[0], miny = p[1], maxy = p[1];
+    for (int i = 1; i < n; i++) {
+        minx = mind(minx, p[2 * i]); maxx = maxd(maxx, p[2 * i]); miny = mind(miny, p[2 * i + 1]); maxy = maxd(maxy, p[2 * i + 1]);
+    }
+    int y0 = (int)maxd(0, floor(miny)), y1 = (int)mind(G->h - 1, ceil(maxy) - 1);
+    int x0 = (int)maxd(0, floor(minx)), x1 = (int)mind(G->w - 1, floor(maxx));
+    if (y0 > y1 || x0 > x1) return;
+    for (int y = y0; y <= y1; y++) {
+        for (int x = x0; x <= x1; x++) cov[x] = 0;
+        bool any = false;
+        for (int s = 0; s < SS; s++) {
+            real sy = y + (s + .5) / SS, xs[72]; int nx = 0;
+            for (int i = 0, j = n - 1; i < n; j = i++) {
+                real ay = p[2 * j + 1], by = p[2 * i + 1];
+                if ((ay <= sy && by > sy) || (by <= sy && ay > sy)) {
+                    real ax = p[2 * j], bx = p[2 * i];
+                    if (nx < 72) xs[nx++] = ax + (sy - ay) * (bx - ax) / (by - ay);
+                }
+            }
+            for (int i = 1; i < nx; i++) { real v = xs[i]; int k = i; while (k > 0 && xs[k - 1] > v) { xs[k] = xs[k - 1]; k--; } xs[k] = v; }
+            for (int k = 0; k + 1 < nx; k += 2) { add_span(xs[k], xs[k + 1], 1.0f / SS, x0, x1); any = true; }
+        }
+        if (!any) continue;
+        uint8_t *row = G->px + (size_t)y * G->w;
+        for (int x = x0; x <= x1; x++) {
+            float a = cov[x]; if (a <= 0) continue; if (a > 1) a = 1;
+            if (mode == LIGHTEN) { int v = (int)(a * ink + .5f); if (v > row[x]) row[x] = (uint8_t)v; }
+            else row[x] = (uint8_t)(row[x] + (ink - row[x]) * a + .5f);
+        }
+    }
+}
+static void fill_rect(real x, real y, real w, real h) {       /* ctx.fillRect under the current transform */
+    if (!(w > 0) || !(h > 0)) return;
+    real p[8]; apply(x, y, &p[0], &p[1]); apply(x + w, y, &p[2], &p[3]); apply(x + w, y + h, &p[4], &p[5]); apply(x, y + h, &p[6], &p[7]);
+    fill_poly(p, 4);
+}
+static int segments(real r) { real d = r * sqrt(fabs(M.a * M.d - M.b * M.c)); int n = (int)ceil(d * 1.3) + 8; return n < 12 ? 12 : n > 64 ? 64 : n; }
+static void fill_circle(real x, real y, real r) {
+    real p[128]; int n = segments(r);
+    for (int k = 0; k < n; k++) apply(x + cos(k * TAU / n) * r, y + sin(k * TAU / n) * r, &p[2 * k], &p[2 * k + 1]);
+    fill_poly(p, n);
+}
+static void fill_capsule(real x0, real y0, real x1, real y1, real r) {   /* one round-capped stroke segment */
+    real dx = x1 - x0, dy = y1 - y0;
+    if (dx == 0 && dy == 0) { fill_circle(x0, y0, r); return; }
+    real t = atan2(dy, dx), p[136]; int n = segments(r) / 2 + 1, m = 0;
+    for (int k = 0; k <= n; k++) { real a = t - PI / 2 + PI * k / n; apply(x1 + cos(a) * r, y1 + sin(a) * r, &p[2 * m], &p[2 * m + 1]); m++; }
+    for (int k = 0; k <= n; k++) { real a = t + PI / 2 + PI * k / n; apply(x0 + cos(a) * r, y0 + sin(a) * r, &p[2 * m], &p[2 * m + 1]); m++; }
+    fill_poly(p, m);
+}
+
+/* index.html dot / line / disk */
+static void dot(real x, real y, real s) { fill_rect(jround(x), jround(y), s, s); }
+static void line(real x, real y, real X, real Z, real w) {
+    int n = (int)ceil(hypot(X - x, Z - y)); if (!n) n = 1;
+    for (int i = 0; i <= n; i++) dot(x + (X - x) * i / n, y + (Z - y) * i / n, w);
+}
+static void disk(real x, real y, real w, real h) {
+    if (h == 0) return;                                   /* JS: 0/0 -> NaN -> fillRect draws nothing */
+    for (int j = (int)-h; j <= h; j++) {
+        real k = jround(w * sqrt(1 - (real)j * j / (h * h)));
+        fill_rect(jround(x) - k, jround(y) + j, k * 2 + 1, 1);
+    }
+}
+
+/* ------------------------------------------------------------------ insects (index.html insect, big = false) */
+static void insect(real x, real y, real a, real f, real t, bool load) {
+    mat_t save = M;
+    translate(jround(x), jround(y)); rotate(a); if (cos(a) < 0) scale(1, -1);
+    ink = 0;
+    for (int side = -1; side <= 1; side += 2) for (int j = -1; j <= 1; j++) {
+        real phase = f + (((j == 0) != (side == 1)) ? PI : 0), k = j * 2 + side * .7;
+        real end = k + j * 3 + cos(phase) * 1.25, h = 4.6 - maxd(0, sin(phase)) * 1.7;
+        line(k, 0, k + j * 1.4, -1.7 + side * .6, 1); line(k + j * 1.4, -1.7 + side * .6, end, h, 1); line(end, h, end + j * 1.3 + .5, h, 1);
+    }
+    disk(-6, -1, 3, 2); disk(-2, 0, 1, 1); disk(.5, -.4, 2, jround(1.5)); disk(5, -1, 2, 2);
+    line(2, 0, 4, -1, 2);
+    for (int i = -1; i <= 1; i += 2) {
+        real h = sin(t * 4 + i) * .7;
+        line(5, -2, 7 + i, -5 + h, 1); line(7 + i, -5 + h, 11 + i, -5 + i * 1.6 + h, 1);
+    }
+    if (load) { ink = 0; disk(9, 0, jround(1.8), jround(1.8)); ink = 255; dot(9, 0, 1); }
+    M = save;
+}
+static void paint_egg(real x, real y) { ink = 0; disk(x, y, 3, 2); ink = 255; disk(x, y, 2, 1); }
+
+/* ------------------------------------------------------------------ queen sprite (queen.js paint into a 66x36 canvas) */
+static int8_t qpx[36][66];          /* -1 transparent, 0 black, 1 white */
+static int8_t qink;
+static void qrect(int x, int y, int w, int h) {
+    for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) { int X = i + 33, Yy = j + 19; if (X >= 0 && X < 66 && Yy >= 0 && Yy < 36) qpx[Yy][X] = qink; }
+}
+static void qstroke(const int (*pts)[2], int n) {
+    for (int i = 1; i < n; i++) {
+        int x = pts[i - 1][0], y = pts[i - 1][1], X = pts[i][0], Z = pts[i][1];
+        int dx = abs(X - x), dy = -abs(Z - y), sx = x < X ? 1 : -1, sy = y < Z ? 1 : -1, e = dx + dy;
+        for (;;) {
+            qrect(x, y, 1, 1);
+            if (x == X && y == Z) break;
+            int d = e * 2;
+            if (d >= dy) { e += dy; x += sx; }
+            if (d <= dx) { e += dx; y += sy; }
+        }
+    }
+}
+static void qrows(const int (*data)[3], int n, int dx, int dy) { for (int k = 0; k < n; k++) qrect(data[k][1] + dx, data[k][0] + dy, data[k][2] - data[k][1] + 1, 1); }
+static const int ABDOMEN[][3] = {{-10,-19,-11},{-9,-22,-8},{-8,-24,-6},{-7,-25,-5},{-6,-26,-4},{-5,-26,-3},{-4,-27,-3},{-3,-27,-3},{-2,-27,-3},{-1,-27,-4},{0,-26,-5},{1,-25,-6},{2,-23,-8},{3,-21,-10},{4,-18,-12}};
+static const int CHEST[][3] = {{-9,0,3},{-8,-2,5},{-7,-3,6},{-6,-4,7},{-5,-4,7},{-4,-4,8},{-3,-4,8},{-2,-4,9},{-1,-3,8},{0,-2,7},{1,-1,6},{2,0,4}};
+static const int HEAD[][3] = {{-8,11,14},{-7,10,15},{-6,9,16},{-5,9,17},{-4,9,17},{-3,9,17},{-2,9,16},{-1,10,16},{0,11,14}};
+static const int SHINE[][3] = {{-8,-20,-16},{-7,-23,-21},{-6,-24,-24}};
+static void queen_sprite(real step, real time, bool walking, int lower) {
+    memset(qpx, -1, sizeof qpx);
+    qink = 0;
+    for (int side = 0; side <= 1; side++) for (int j = 0; j < 3; j++) {
+        int hip = j * 4 - 3 + side; real f = step + ((j + side) % 2) * PI;
+        int sweep = walking ? (int)jround(cos(f) * 2) : 0, lift = walking ? (int)jround(maxd(0, sin(f)) * 3) : 0;
+        int knee = hip + (j - 1) * 4 + side, foot = hip + (j - 1) * 9 + side * 4 + sweep, ground = (side ? 10 : 7) - lift;
+        int pts[4][2] = {{hip, 0}, {knee, 4 - side}, {foot, ground}, {foot + (j == 0 ? -2 : 2), ground}};
+        qstroke(pts, 4);
+    }
+    qrows(ABDOMEN, 15, -2, lower);
+    { int pts[3][2] = {{-8, -2 + lower}, {-2, -2}, {1, -2}}; qstroke(pts, 3); }
+    qrows(CHEST, 12, 0, 0); qrows(HEAD, 9, 0, 0); qrect(6, -4, 5, 2);
+    int feel = (int)jround(sin(time * 2.4) * .7);
+    { int pts[5][2] = {{11, -8}, {10, -11}, {10, -14 + feel}, {12, -16 + feel}, {16, -16 + feel}}; qstroke(pts, 5); }
+    { int pts[4][2] = {{16, -5}, {19, -8}, {23, -8}, {25, -7 - feel}}; qstroke(pts, 4); }
+    qink = 1;
+    qrows(SHINE, 3, -2, lower); qrect(1, -7, 2, 1); qrect(14, -5, 1, 1);
+}
+/* drawImage(queenCanvas, dx, dy, w, h) with imageSmoothingEnabled = false, under the current transform */
+static void draw_queen_image(real dx, real dy, real w, real h) {
+    real p[8]; apply(dx, dy, &p[0], &p[1]); apply(dx + w, dy, &p[2], &p[3]); apply(dx + w, dy + h, &p[4], &p[5]); apply(dx, dy + h, &p[6], &p[7]);
+    real minx = p[0], maxx = p[0], miny = p[1], maxy = p[1];
+    for (int i = 1; i < 4; i++) { minx = mind(minx, p[2 * i]); maxx = maxd(maxx, p[2 * i]); miny = mind(miny, p[2 * i + 1]); maxy = maxd(maxy, p[2 * i + 1]); }
+    real det = M.a * M.d - M.b * M.c; if (fabs(det) < 1e-12) return;
+    real ia = M.d / det, ib = -M.b / det, ic = -M.c / det, id = M.a / det;
+    for (int y = (int)maxd(0, floor(miny)); y <= (int)mind(G->h - 1, ceil(maxy)); y++)
+        for (int x = (int)maxd(0, floor(minx)); x <= (int)mind(G->w - 1, ceil(maxx)); x++) {
+            real X = x + .5 - M.e, Yy = y + .5 - M.f, lx = ia * X + ic * Yy, ly = ib * X + id * Yy;
+            int sx = (int)floor((lx - dx) * 66 / w), sy = (int)floor((ly - dy) * 36 / h);
+            if (sx < 0 || sx >= 66 || sy < 0 || sy >= 36 || qpx[sy][sx] < 0) continue;
+            G->px[(size_t)y * G->w + x] = qpx[sy][sx] ? 255 : 0;
+        }
+}
+
+/* ------------------------------------------------------------------ camera (index.html resetView / fitView / clampView) */
+static void world_xy(real nx, real ny, real *x, real *y) { *x = nx * W; *y = Y + ny * FARM_DEEP; }
+static real home_z(void) { return maxd((real)VIEW_W / W, (real)VIEW_H / H); }
+static void reset_view(view_t *v) { v->cam = (cam_t){W / 2.0, H / 2.0, home_z(), true}; v->fitted[0] = NAN; }
+static void fit_view(view_t *v, const farm_t *A) {
+    real spanX = maxd(W, A->b_right - A->b_left + 48), spanY = maxd(H, A->b_bottom + 46);
+    real z = mind(home_z(), mind(VIEW_W / spanX, VIEW_H / spanY));
+    cam_t *c = &v->cam; *c = (cam_t){(A->b_left + A->b_right) / 2, A->b_bottom / 2, z, false};
+    real ax = VIEW_W / (2 * c->z), ay = VIEW_H / (2 * c->z);
+    c->x = clampd(c->x, mind(W / 2.0, A->b_left + ax - 18), maxd(W / 2.0, A->b_right - ax + 18));
+    c->y = clampd(c->y, mind(H / 2.0, ay - 18), maxd(H / 2.0, A->b_bottom - ay + 18));
+}
+void view_init(view_t *v, uint8_t *frame_px, uint8_t *ground_px) {
+    memset(v, 0, sizeof *v);
+    v->frame = (gray_t){VIEW_W, VIEW_H, frame_px}; v->ground = (gray_t){VIEW_W, VIEW_H, ground_px};
+    v->ground_key[0] = NAN; reset_view(v);
+}
+void view_update_camera(view_t *v, const farm_t *A) {
+    if (!A->has_colony || !A->colony.unlocked) { if (!v->cam.home) reset_view(v); return; }
+    double k[3] = {floor(A->b_left + .5), floor(A->b_right + .5), floor(A->b_bottom + .5)};
+    if (memcmp(k, v->fitted, sizeof k)) { memcpy(v->fitted, k, sizeof k); fit_view(v, A); }
+}
+static void camera_transform(const view_t *v) {
+    const cam_t *c = &v->cam; M = (mat_t){c->z, 0, 0, c->z, VIEW_W / 2.0 - c->x * c->z, VIEW_H / 2.0 - c->y * c->z};
+}
+
+/* ------------------------------------------------------------------ ground (index.html renderGround) */
+static void render_ground(view_t *v, const farm_t *A) {
+    G = &v->ground; memset(G->px, 255, (size_t)G->w * G->h);
+    camera_transform(v);
+    const cam_t *c = &v->cam;
+    real left = c->x - VIEW_W / (2 * c->z), right = c->x + VIEW_W / (2 * c->z), top = c->y - VIEW_H / (2 * c->z), bottom = c->y + VIEW_H / (2 * c->z);
+    mode = OVER; ink = 0;
+    fill_rect(left - 2, Y, right - left + 4, maxd(0, bottom - Y + 2));
+    int stride = (int)maxd(5, ceil(7 / c->z / 5) * 5);
+    real size = maxd(1, jround(.82 / c->z));
+    ink = 255;
+    for (int y = (int)maxd(Y, floor(top / stride) * stride); y < bottom + stride; y += stride)
+        for (int x = (int)floor(left / stride) * stride; x < right + stride; x += stride) {
+            uint32_t n = ((uint32_t)(x + 91) * 1597334677u) ^ ((uint32_t)(y + 27) * 3812015801u) ^ (uint32_t)A->seed;
+            if ((n >> 4) % 5 != 0) dot(x + (int)(n % (uint32_t)stride), y + (int)((n >> 8) % (uint32_t)stride), size);
+        }
+    mode = LIGHTEN; ink = 255;
+    real margin = 40;
+    for (int i = 0; i < A->nnodes; i++) {           /* the 13 px round-capped tunnel stroke */
+        const node_t *p = &A->map[i]; if (p->parent < 0) continue;
+        real x, y, px, py; world_xy(p->x, p->y, &x, &y); world_xy(A->map[p->parent].x, A->map[p->parent].y, &px, &py);
+        if (mind(x, px) > right + margin || maxd(x, px) < left - margin || mind(y, py) > bottom + margin || maxd(y, py) < top - margin) continue;
+        fill_capsule(px, py, x, y, 6.5);
+    }
+    for (int i = 0; i < A->nnodes; i++) {           /* chambers: round, or flattened and lobed */
+        const node_t *p = &A->map[i]; real x, y, r = p->r ? p->r : 7; world_xy(p->x, p->y, &x, &y);
+        if (x - r > right + margin || x + r < left - margin || y - r > bottom + margin || y + r < top - margin) continue;
+        if (!p->shape) { fill_circle(x, y, r); continue; }
+        real phase = (p->shape % 607) / 96.6, pts[48];
+        for (int k = 0; k < 24; k++) {
+            real a = k * TAU / 24, j = 1 + .09 * sin(a * 3 + phase) + .05 * sin(a * 5 - phase);
+            apply(jround(x + cos(a) * r * j), jround(y + sin(a) * p->height * j), &pts[2 * k], &pts[2 * k + 1]);
+        }
+        fill_poly(pts, 24);
+    }
+    mode = OVER;
+    if (bottom >= Y && top <= Y + 5) {
+        ink = 0;
+        for (int i = 0; i < A->npiles; i++) { real x = A->piles[i] * W; if (x >= left - 8 && x <= right + 8) disk(x, Y - 2, 4, 3); }
+    }
+}
+
+/* ------------------------------------------------------------------ the frame (index.html frame, farm branch) */
+static int path_left(const path_t *p) { return p->n - p->head; }
+void view_draw(view_t *v, const farm_t *A) {
+    const cam_t *c = &v->cam;
+    double key[4] = {c->x, c->y, c->z, 0};
+    if (v->ground_rev != A->ground_rev || memcmp(key, v->ground_key, sizeof key)) {
+        render_ground(v, A); v->ground_rev = A->ground_rev; memcpy(v->ground_key, key, sizeof key);
+    }
+    G = &v->frame; memcpy(G->px, v->ground.px, (size_t)G->w * G->h);
+    camera_transform(v); mode = OVER;
+    /* drawRooms */
+    ink = 0;
+    if (A->has_colony) for (int k = 0; k < A->colony.nrooms; k++) {
+        const node_t *room = &A->map[A->colony.rooms[k]]; real x, y; world_xy(room->x, room->y, &x, &y);
+        int count = room->deposits ? room->deposits : room->seeds;
+        for (int i = 0; i < count; i++) {
+            real X = x + (i % 5 - 2) * 4, Yy = y + 5 + (i / 5) * 3;
+            if (room->kind == K_PANTRY) disk(X, Yy, 1, 2); else dot(X, Yy, 2);
+        }
+    }
+    if (A->rain > 0) for (int i = 0; i < W / 6; i++) {
+        real x = (i * 67) % W, y = fmod(i * 39 + A->time * 95, Y);
+        line(x, y, x - 1, y + 3, 1);
+    }
+    for (int i = 0; i < A->food; i++) disk(W * A->roots[0] + (i % 5 - 2) * 4, Y - 5 - (i / 5) * 3, 2, 1);
+    for (int k = 0; k < A->nants; k++) {
+        const ant_t *u = &A->ants[k]; real x, y; world_xy(u->x, u->y, &x, &y);
+        int left = u->job.type ? path_left(&u->job.path) : 0;
+        real q = u->job.type == J_DIG && !left && fmod(A->time, 4) < 1.35 ? sin(A->time * 13) * .65 : 0;
+        real lane = left && u->y > .004 ? 1.9 : 0;
+        real px = x + cos(u->angle) * q - sin(u->angle) * lane;
+        real py = y - 8 * maxd(0, 1 - u->y * FARM_DEEP / 10) + q + cos(u->angle) * lane;
+        insect(px, py, u->angle, u->step, A->time, u->brood.stage == B_NONE && u->job.type == J_HAUL);
+        if (u->brood.stage == B_CARRY) paint_egg(px + cos(u->angle) * 8, py + sin(u->angle) * 8);
+        if (u->job.type == J_RETURNSEED || u->job.type == J_CACHE) { ink = 0; disk(px + cos(u->angle) * 8, py + sin(u->angle) * 8, 2, 1); }
+    }
+    /* paintQueen */
+    const queen_t *qn = &A->queen;
+    if (qn->room >= 0) for (int i = 0; i < A->neggs; i++) {
+        const egg_t *e = &A->eggs[i]; if (e->state == E_CARRIED) continue;
+        const node_t *p = &A->map[qn->room]; real ex, ey;
+        world_xy(p->x + e->dx / W, p->y + e->dy / FARM_DEEP, &ex, &ey);
+        const char *stage = e->state == E_STORED ? farm_brood_stage(A->time - e->stored_at) : "egg";
+        if (stage[0] == 'e') paint_egg(ex, ey);
+        else { ink = 0; disk(ex, ey, stage[0] == 'l' ? 4 : 5, 2); ink = 255; dot(ex - 1, ey, 1); }
+    }
+    real x, y; world_xy(qn->x, qn->y, &x, &y);
+    real surface = 8 * maxd(0, 1 - qn->y * FARM_DEEP / 10);
+    queen_sprite(qn->step, A->time, qn->walk, (int)farm_queen_pose(qn));
+    bool traveling = qn->state == Q_ENTRANCE || qn->state == Q_TRAVEL;
+    real w = traveling ? 32 : 38, h = traveling ? 18 : 21;
+    mat_t save = M;
+    translate(jround(x), jround(y - surface)); rotate(qn->angle); if (cos(qn->angle) < 0) scale(1, -1);
+    draw_queen_image(-jround(33 * w / 66), -jround(19 * h / 36), w, h);
+    M = save;
+}
+
+/* ------------------------------------------------------------------ panel output */
+void panel_from_view(uint16_t *panel, const gray_t *f) {
+    static uint16_t xmap[PANEL_W]; static uint16_t lut[256]; static bool ready;
+    if (!ready) { for (int x = 0; x < PANEL_W; x++) xmap[x] = (uint16_t)(x * f->w / PANEL_W); for (int g = 0; g < 256; g++) lut[g] = rgb565_gray((uint8_t)g); ready = true; }
+    for (int y = 0; y < PANEL_H; y++) {
+        const uint8_t *src = f->px + (size_t)(y * f->h / PANEL_H) * f->w; uint16_t *dst = panel + (size_t)y * PANEL_W;
+        if (y && y * f->h / PANEL_H == (y - 1) * f->h / PANEL_H) { memcpy(dst, dst - PANEL_W, PANEL_W * 2); continue; }
+        for (int x = 0; x < PANEL_W; x++) dst[x] = lut[src[xmap[x]]];
+    }
+}
+void panel_logo(uint16_t *panel) {
+    for (int i = 0; i < PANEL_W * PANEL_H; i++) panel[i] = 0xffff;
+    for (int y = 0; y < LOGO_H; y++) for (int x = 0; x < LOGO_W; x++) {
+        int i = y * LOGO_W + x, g = (LOGO_DATA[i >> 1] >> ((i & 1) ? 0 : 4)) & 15;
+        panel[(size_t)(LOGO_Y + y) * PANEL_W + LOGO_X + x] = rgb565_gray((uint8_t)(g * 17));
+    }
+}
+void panel_reset_bar(uint16_t *panel, double bar) {
+    /* #bar: left 6vw, bottom 2.4vh, height max(4px, .9vh), width 88vw * bar, 2 px black outline */
+    if (bar < 0) return;
+    int x0 = 61, h = 5, y0 = PANEL_H - 14 - h, w = (int)jround(.88 * PANEL_W * clampd(bar, 0, 1));
+    for (int y = y0 - 2; y < y0 + h + 2; y++) for (int x = x0 - 2; x < x0 + w + 2; x++) {
+        bool inside = x >= x0 && x < x0 + w && y >= y0 && y < y0 + h;
+        panel[(size_t)y * PANEL_W + x] = inside ? 0xffff : 0x0000;
+    }
+}
