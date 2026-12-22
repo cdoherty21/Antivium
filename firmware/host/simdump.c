@@ -20,7 +20,6 @@ static void num3(double v) { char b[32]; snprintf(b, sizeof b, "%.3f", v); char 
 int main(int argc, char **argv) {
     static farm_t A;
     lcg = argc > 1 ? atoi(argv[1]) : 7;
-    farm_set_viewport(1024, 600);   /* the headless web app runs at 1024x600 CSS px */
     farm_new(&A, APP_WORKERS, lcg_random, 0);
     char *list = strdup(argc > 2 ? argv[2] : "1"); double t = 0;
     for (char *tok = strtok(list, ","); tok; tok = strtok(0, ",")) {

@@ -39,7 +39,7 @@ static void write_farm(wr_t *w, const farm_t *A) {
     w8(w, A->worker_rng_set | A->nature_rng_set << 1 | A->has_colony << 2); WD(A->roots[0]);
     /* plan */
     WI(c->root); WI(c->stage); WI(c->anchor); WI(c->last_tip); WI(c->since_fork); WI(c->strategy); WI(c->rng);
-    w8(w, c->rng_set | c->laid << 1 | c->unlocked << 2);
+    w8(w, c->rng_set | c->laid << 1 | c->waiting << 2); WD(c->wait_until);
     WI(c->njobs);
     for (int i = 0; i < c->njobs; i++) {
         const job_t *j = &c->jobs[i];
@@ -80,7 +80,7 @@ static void read_farm(rd_t *r, farm_t *A) {
     RI(A->seed); RI(A->food); RI(A->next_egg_id); RI(A->worker_rng); RI(A->nature_rng);
     f = r8(r); A->worker_rng_set = f & 1; A->nature_rng_set = f >> 1 & 1; A->has_colony = f >> 2 & 1; RD(A->roots[0]);
     RI(c->root); RI(c->stage); RI(c->anchor); RI(c->last_tip); RI(c->since_fork); RI(c->strategy); RI(c->rng);
-    f = r8(r); c->rng_set = f & 1; c->laid = f >> 1 & 1; c->unlocked = f >> 2 & 1;
+    f = r8(r); c->rng_set = f & 1; c->laid = f >> 1 & 1; c->waiting = f >> 2 & 1; RD(c->wait_until);
     c->njobs = rcount(r, MAX_JOBS);
     for (int i = 0; i < c->njobs; i++) {
         job_t *j = &c->jobs[i];
@@ -176,6 +176,6 @@ bool save_unpack(farm_t *A, farm_t *tmp, const uint8_t *rec, size_t avail) {
     read_farm(&r, tmp);
     if (r.bad || r.n != len || !sane(tmp)) return false;
     memcpy(A, tmp, sizeof *A);
-    farm_relock_check(A);
+    farm_reindex(A);
     return true;
 }

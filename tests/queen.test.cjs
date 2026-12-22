@@ -57,18 +57,47 @@ test('shared plan builds several named rooms without duplicate claims or disconn
  const {run}=sim(42,1366,768);
  const r=JSON.parse(run(`N=8;create();A.food=12;for(let i=0;i<45000;i++)stepColony(.07);
  const c=A.colony,rooms=c.rooms.map(i=>A.map[i].kind);
- JSON.stringify({rooms,distinct:new Set(c.rooms).size===c.rooms.length,connected:A.map.every((p,i)=>p.parent===null||p.parent<i),workers:A.ants.length,soil:A.piles.length,locked:!c.unlocked,depth:bounds.bottom,food:c.pantries.some(i=>A.map[i].seeds>0),stage:c.stage})`));
+ const m=P.MAP,inside=A.map.every(p=>{const [x,y]=xy(p),r=p.r||7;return x-r>=m.left&&x+r<=m.right&&y+r<=m.bottom});
+ JSON.stringify({rooms,distinct:new Set(c.rooms).size===c.rooms.length,connected:A.map.every((p,i)=>p.parent===null||p.parent<i),workers:A.ants.length,soil:A.piles.length,inside,food:c.pantries.some(i=>A.map[i].seeds>0),stage:c.stage})`));
  assert.ok(r.connected&&r.distinct&&r.soil>0&&r.food);
  assert.ok(r.rooms.includes('nursery')&&r.rooms.includes('pantry')&&r.rooms.includes('spoil')&&r.rooms.includes('rest'));
- assert.ok(r.stage>=3);assert.ok(!r.locked);
+ assert.ok(r.stage>=3);assert.ok(r.inside);
 });
-test('overview encompasses excavation, pan is bounded, and Home returns to exact original camera',()=>{
- const {run}=sim(42,390,844);
- const result=JSON.parse(run(`N=8;create();const h={...cam};for(let i=0;i<32000;i++)stepColony(.07);
- fitView();const ee=frameEdges(),fits=ee.bottom>=bounds.bottom&&ee.left<=bounds.left&&ee.right>=bounds.right;
- cam.y=1e6;clampView();const clamped=cam.y<1e6;resetView();
- JSON.stringify({fits,clamped,home:cam.x===h.x&&cam.y===h.y&&cam.z===h.z,unlocked:A.colony.unlocked})`));
- assert.deepEqual(result,{fits:true,clamped:true,home:true,unlocked:true});
+test('the whole map is always on screen: no zoom out, closer looks stay inside the map, Home returns',()=>{
+ for(const [w,h] of [[390,844],[1024,600],[1366,768]]){
+  const {run}=sim(42,w,h);
+  const result=JSON.parse(run(`N=8;create();const h={...cam};for(let i=0;i<32000;i++)stepColony(.07);
+  const m=P.MAP,e=frameEdges(),whole=e.left<=m.left+1e-9&&e.right>=m.right-1e-9&&e.top<=m.top+1e-9&&e.bottom>=m.bottom-1e-9;
+  const still=cam.x===h.x&&cam.y===h.y&&cam.z===h.z;
+  setZoom(cam.z/2);const noOut=cam.z===h.z&&cam.home;
+  setZoom(cam.z*2,0,0);cam.x=-1e6;cam.y=1e6;clampView();const f=frameEdges(),inside=f.left>=m.left-1e-9&&(f.bottom-f.top>=m.bottom-m.top||f.bottom<=m.bottom+1e-9)&&cam.z>h.z;
+  $('home').onclick();
+  JSON.stringify({whole,still,noOut,inside,home:cam.x===h.x&&cam.y===h.y&&cam.z===h.z})`));
+  assert.deepEqual(result,{whole:true,still:true,noOut:true,inside:true,home:true},w+'x'+h);
+ }
+});
+test('the device view shows exactly the map at zoom 0.75',()=>{
+ const {run}=sim();
+ assert.equal(run('JSON.stringify(P.home(606,355))'),JSON.stringify({x:270,y:16+355/.75/2,z:.75}));
+});
+test('a long-running nest stays inside the map and fills it evenly, then rests',()=>{
+ const {run}=sim();
+ const r=JSON.parse(run(`
+ const map=[{x:.5,y:0,parent:null,r:7,kind:'entrance'}],c=P.newPlan(0),m=P.MAP;let batches=0;
+ for(;batches<400&&c.waitUntil===undefined;batches++){
+   P.advance(c,map,77,{food:15,time:0});
+   while(c.jobs.some(j=>j.done===undefined)){const t=P.pickJob(c,map,0,0);if(!t)throw Error('Unreachable dig');P.excavate(c,map,t.j,t.parent,0);}
+ }
+ const pts=map.map(p=>[p.x*P.W,P.GROUND+p.y*P.DEEP,p.r||7]);
+ const inside=pts.every(([x,y,r])=>x-r>=m.left&&x+r<=m.right&&y+r<=m.bottom);
+ // Coverage: the share of 50-unit soil cells with a tunnel or chamber within 45 units.
+ let cells=0,near=0;
+ for(let x=m.left+25;x<m.right;x+=50)for(let y=P.GROUND+25;y<m.bottom;y+=50){cells++;if(pts.some(([px,py,r])=>Math.hypot(px-x,py-y)-r<45))near++}
+ // A finished nest rests instead of digging, and looks again an hour later.
+ const resting=c.jobs.length===0&&c.waitUntil===3600;P.advance(c,map,77,{food:15,time:10});const stillResting=c.jobs.length===0;
+ JSON.stringify({batches,nodes:map.length,inside,cover:near/cells,resting,stillResting})`));
+ assert.ok(r.inside&&r.resting&&r.stillResting,JSON.stringify(r));
+ assert.ok(r.cover>=.9&&r.nodes>400,JSON.stringify(r));
 });
 
 function growNest(seed){
@@ -156,12 +185,12 @@ test('a legacy job in progress keeps its tunnel and converts the next scoop to r
  after.run(`let j={wait:.2};claimScooping(j,.25);if(!j.pelletPace||j.wait<64)throw Error('instant legacy scoop');`);
 });
 
-test('brood develops through egg, larva and pupa over weeks; an adult hatches only once',()=>{
+test('brood develops through egg, larva and pupa in about a week; an adult hatches only once',()=>{
  const {run}=sim(11,1024,600,null,true);
- assert.equal(run("JSON.stringify([0,10,21,30,31].map(d=>P.broodStage(d*CLOCK.day)))"),'["egg","larva","pupa","pupa","adult"]');
+ assert.equal(run("JSON.stringify([0,2,5,7.9,8].map(d=>P.broodStage(d*CLOCK.day)))"),'["egg","larva","pupa","pupa","adult"]');
  const state=JSON.parse(run(`N=1;create(); A.map=[{x:.5,y:.3,r:26,parent:null,kind:'nursery'}]; A.queen.room=0;
  A.eggs=[{id:1,state:'stored',storedAt:0}];
- A.time=31*CLOCK.day-1;matureBrood();const before=A.ants.length;
+ A.time=8*CLOCK.day-1;matureBrood();const before=A.ants.length;
  A.time++;matureBrood();matureBrood();
  JSON.stringify([before,A.ants.length,A.eggs.length,A.ants.at(-1).node])`));
  assert.deepEqual(state,[1,2,0,0]);
@@ -183,10 +212,10 @@ test('early frontier usually expands sideways around a starter shaft across dist
 });
 
 
-test('after six simulated hours a desk colony has branched much wider than it has dug deep',()=>{
+test('after its first simulated day a desk colony has branched much wider than it has dug deep',()=>{
  const {run}=sim(42,1024,600,null,true);
  const stats=JSON.parse(run(`N=10;create();
- for(let i=0;i<86400;i++)stepColony(.25);
+ for(let i=0;i<345600;i++)stepColony(.25);
  const xs=A.map.map(p=>p.x*P.W),ys=A.map.map(p=>p.y*P.DEEP);
  JSON.stringify({width:Math.max(...xs)-Math.min(...xs),depth:Math.max(...ys),rooms:A.colony.rooms.length,
   connected:A.map.every((p,i)=>i===0?p.parent===null:Number.isInteger(p.parent)&&p.parent<i)})

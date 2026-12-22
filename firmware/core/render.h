@@ -21,7 +21,6 @@ typedef struct {
     cam_t cam;
     uint32_t ground_rev;               /* farm ground_rev the ground buffer was drawn for */
     double ground_key[4];              /* camera the ground buffer was drawn for */
-    double fitted[3];                  /* bounds the camera was last fitted to */
     double T;                          /* wall-clock seconds, for nothing but the queen's antennae */
 } view_t;
 

@@ -114,9 +114,12 @@ static void disk(real x, real y, real w, real h) {
 }
 
 /* ------------------------------------------------------------------ insects (index.html insect, big = false) */
+/* Workers are drawn 1.5x life size so they read clearly with the whole farm on screen (index.html ANT). */
+#define ANT_SCALE 1.5
 static void insect(real x, real y, real a, real f, real t, bool load) {
     mat_t save = M;
     translate(jround(x), jround(y)); rotate(a); if (cos(a) < 0) scale(1, -1);
+    scale(ANT_SCALE, ANT_SCALE);
     ink = 0;
     for (int side = -1; side <= 1; side += 2) for (int j = -1; j <= 1; j++) {
         real phase = f + (((j == 0) != (side == 1)) ? PI : 0), k = j * 2 + side * .7;
@@ -193,28 +196,18 @@ static void draw_queen_image(real dx, real dy, real w, real h) {
         }
 }
 
-/* ------------------------------------------------------------------ camera (index.html resetView / fitView / clampView) */
+/* ------------------------------------------------------------------ camera (colony.js home): the whole fixed map, always */
 static void world_xy(real nx, real ny, real *x, real *y) { *x = nx * W; *y = Y + ny * FARM_DEEP; }
-static real home_z(void) { return maxd((real)VIEW_W / W, (real)VIEW_H / H); }
-static void reset_view(view_t *v) { v->cam = (cam_t){W / 2.0, H / 2.0, home_z(), true}; v->fitted[0] = NAN; }
-static void fit_view(view_t *v, const farm_t *A) {
-    real spanX = maxd(W, A->b_right - A->b_left + 48), spanY = maxd(H, A->b_bottom + 46);
-    real z = mind(home_z(), mind(VIEW_W / spanX, VIEW_H / spanY));
-    cam_t *c = &v->cam; *c = (cam_t){(A->b_left + A->b_right) / 2, A->b_bottom / 2, z, false};
-    real ax = VIEW_W / (2 * c->z), ay = VIEW_H / (2 * c->z);
-    c->x = clampd(c->x, mind(W / 2.0, A->b_left + ax - 18), maxd(W / 2.0, A->b_right - ax + 18));
-    c->y = clampd(c->y, mind(H / 2.0, ay - 18), maxd(H / 2.0, A->b_bottom - ay + 18));
+static void reset_view(view_t *v) {
+    v->cam = (cam_t){(FARM_MAP_LEFT + FARM_MAP_RIGHT) / 2, (FARM_MAP_TOP + FARM_MAP_BOTTOM) / 2,
+                     mind(VIEW_W / FARM_MAP_W, VIEW_H / FARM_MAP_H), true};
 }
 void view_init(view_t *v, uint8_t *frame_px, uint8_t *ground_px) {
     memset(v, 0, sizeof *v);
     v->frame = (gray_t){VIEW_W, VIEW_H, frame_px}; v->ground = (gray_t){VIEW_W, VIEW_H, ground_px};
     v->ground_key[0] = NAN; reset_view(v);
 }
-void view_update_camera(view_t *v, const farm_t *A) {
-    if (!A->has_colony || !A->colony.unlocked) { if (!v->cam.home) reset_view(v); return; }
-    double k[3] = {floor(A->b_left + .5), floor(A->b_right + .5), floor(A->b_bottom + .5)};
-    if (memcmp(k, v->fitted, sizeof k)) { memcpy(v->fitted, k, sizeof k); fit_view(v, A); }
-}
+void view_update_camera(view_t *v, const farm_t *A) { (void)A; if (!v->cam.home) reset_view(v); }
 static void camera_transform(const view_t *v) {
     const cam_t *c = &v->cam; M = (mat_t){c->z, 0, 0, c->z, VIEW_W / 2.0 - c->x * c->z, VIEW_H / 2.0 - c->y * c->z};
 }
@@ -281,8 +274,8 @@ void view_draw(view_t *v, const farm_t *A) {
             if (room->kind == K_PANTRY) disk(X, Yy, 1, 2); else dot(X, Yy, 2);
         }
     }
-    if (A->rain > 0) for (int i = 0; i < W / 6; i++) {
-        real x = (i * 67) % W, y = fmod(i * 39 + A->time * 95, Y);
+    if (A->rain > 0) for (int i = 0; i < FARM_MAP_W / 6; i++) {     /* rain across the whole map's sky */
+        real x = FARM_MAP_LEFT + fmod(i * 67, FARM_MAP_W), y = FARM_MAP_TOP + fmod(i * 39 + A->time * 95, FARM_MAP_SKY);
         line(x, y, x - 1, y + 3, 1);
     }
     for (int i = 0; i < A->food; i++) disk(W * A->roots[0] + (i % 5 - 2) * 4, Y - 5 - (i / 5) * 3, 2, 1);
@@ -294,8 +287,8 @@ void view_draw(view_t *v, const farm_t *A) {
         real px = x + cos(u->angle) * q - sin(u->angle) * lane;
         real py = y - 8 * maxd(0, 1 - u->y * FARM_DEEP / 10) + q + cos(u->angle) * lane;
         insect(px, py, u->angle, u->step, A->time, u->brood.stage == B_NONE && u->job.type == J_HAUL);
-        if (u->brood.stage == B_CARRY) paint_egg(px + cos(u->angle) * 8, py + sin(u->angle) * 8);
-        if (u->job.type == J_RETURNSEED || u->job.type == J_CACHE) { ink = 0; disk(px + cos(u->angle) * 8, py + sin(u->angle) * 8, 2, 1); }
+        if (u->brood.stage == B_CARRY) paint_egg(px + cos(u->angle) * 8 * ANT_SCALE, py + sin(u->angle) * 8 * ANT_SCALE);
+        if (u->job.type == J_RETURNSEED || u->job.type == J_CACHE) { ink = 0; disk(px + cos(u->angle) * 8 * ANT_SCALE, py + sin(u->angle) * 8 * ANT_SCALE, 2, 1); }
     }
     /* paintQueen */
     const queen_t *qn = &A->queen;

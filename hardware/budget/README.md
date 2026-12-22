@@ -35,11 +35,28 @@ power-off, so a power cut loses at most a minute.
 ### Starting colony: 6 workers + 1 queen
 
 Every new farm starts with **six workers and a queen** on bare soil. In the simulation, digging is
-limited by how many tunnel faces are open, not by the number of ants. Three workers and ten
-workers dig almost the same amount: 92 vs 94 cells at 24 h, and 519 vs 532 at 7 days. Six workers
-fill the first tunnel without crowding and keep visible motion on both faces. The queen's brood
-takes about 31 days to become new adults, so the colony grows slowly by itself, the way a real
-founding colony does.
+limited by how many tunnel faces are open, not by the number of ants, so six workers fill the
+first tunnel without crowding and keep visible motion on both faces. Brood is sped up for the
+display: an egg becomes a new worker in **8 days** (2 egg, 3 larva, 3 pupa), so the crew grows
+from 6 to about 14 by day 8 and about 30 by day 30.
+
+### One fixed view of the whole farm
+
+The screen always shows the **entire farm at one zoom**; it never zooms out. The tunnels can
+never leave that map. Later digs aim for the emptiest soil, so the nest fills the whole frame
+evenly instead of a few long runs. It takes about four weeks:
+
+| Day | Tunnel segments | Workers |
+|---|---|---|
+| 1 | ≈30: entrance, starter tunnel, nursery | 6 |
+| 7 | ≈180: a wide shallow nest with the first deep branches | 6 |
+| 15 | ≈350: about half the farm | 14 |
+| 30 | ≈620: the whole farm evenly dug | 30 |
+
+When there is no room left, the ants stop digging and look again every hour. They keep hauling,
+foraging, tending brood and roaming the whole nest, and the colony keeps growing toward the
+display cap of 80. Workers are drawn 1.5× life size so they read clearly with the whole farm on
+screen. See [`media/antivium-30-day-timelapse.mp4`](../../media/antivium-30-day-timelapse.mp4).
 
 ## Cost (one prototype, USD)
 

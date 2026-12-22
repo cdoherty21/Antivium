@@ -18,7 +18,10 @@ This build has not been performance-tested on physical Raspberry Pi hardware.
 
 The colony runs at desk-display pace while its tab is visible and unpaused.
 Watch for soil and seed trips first, then check back hours later for changes
-to the nest. There is no catch-up or fast-forward. See [nest behavior](docs/nest-behavior.md).
+to the nest. There is no catch-up or fast-forward. The view always shows the whole
+farm: the nest fills that fixed map evenly over about four weeks, and new workers
+hatch 8 days after an egg is laid. See [nest behavior](docs/nest-behavior.md) and the
+[30-day timelapse](media/antivium-30-day-timelapse.mp4).
 
 ## Artwork
 

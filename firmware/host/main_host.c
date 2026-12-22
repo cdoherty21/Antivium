@@ -112,6 +112,26 @@ static int test(void) {
     farm_new(&FARM, APP_WORKERS, h_random, &h); farm_advance(&FARM, 30 * 86400.0);
     n = save_pack(&FARM, 2, SAVEBUF, sizeof SAVEBUF);
     CHECK(n > 0, "a month-old farm: %zu bytes, %d nodes, %d ants, %d eggs", n, FARM.nnodes, FARM.nants, FARM.neggs);
+    printf("fixed map\n");
+    int outside = 0;
+    for (int i = 0; i < FARM.nnodes; i++) {
+        const node_t *p = &FARM.map[i]; double x = p->x * FARM_W, y = FARM_GROUND + p->y * FARM_DEEP, r = p->r ? p->r : 7;
+        outside += x - r < FARM_MAP_LEFT || x + r > FARM_MAP_RIGHT || y + r > FARM_MAP_BOTTOM;
+    }
+    CHECK(!outside, "after a month every tunnel is inside the %.0f x %.0f map", FARM_MAP_W, FARM_MAP_H);
+    int cells = 0, near = 0;     /* 50-unit soil cells with a tunnel or chamber within 45 units */
+    for (double cx = FARM_MAP_LEFT + 25; cx < FARM_MAP_RIGHT; cx += 50)
+        for (double cy = FARM_GROUND + 25; cy < FARM_MAP_BOTTOM; cy += 50) {
+            cells++;
+            for (int i = 0; i < FARM.nnodes; i++) {
+                const node_t *p = &FARM.map[i];
+                if (hypot(p->x * FARM_W - cx, FARM_GROUND + p->y * FARM_DEEP - cy) - (p->r ? p->r : 7) < 45) { near++; break; }
+            }
+        }
+    CHECK(near >= cells * 9 / 10, "and it is evenly dug: %d of %d soil cells have a tunnel nearby", near, cells);
+    { view_t v; view_init(&v, FRAME, GROUND); cam_t home = v.cam; view_update_camera(&v, &FARM);
+      CHECK(!memcmp(&home, &v.cam, sizeof home) && fabs(v.cam.z - FARM_MAP_ZOOM) < 1e-12,
+            "the camera never moves: whole map at zoom %.2f", v.cam.z); }
     printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
 }
@@ -119,7 +139,6 @@ static int test(void) {
 /* ------------------------------------------------------------------ frames */
 static int frames(int seed, char *hours, const char *dir) {
     host_t h = {.lcg = seed};
-    farm_set_viewport(VIEW_W, VIEW_H);
     farm_new(&FARM, APP_WORKERS, h_random, &h);
     view_t v; view_init(&v, FRAME, GROUND);
     double t = 0;
@@ -139,7 +158,6 @@ static int frames(int seed, char *hours, const char *dir) {
 static double now(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
 static int bench(void) {
     host_t h = {.lcg = 7};
-    farm_set_viewport(VIEW_W, VIEW_H);
     farm_new(&FARM, APP_WORKERS, h_random, &h);
     farm_advance(&FARM, 40 * 86400.0);
     view_t v; view_init(&v, FRAME, GROUND); view_update_camera(&v, &FARM);

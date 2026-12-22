@@ -7,7 +7,6 @@ void device_init(device_t *d, device_io_t io, bool was_on, farm_t *farm, farm_t 
     memset(d, 0, sizeof *d);
     d->io = io; d->farm = farm; d->scratch = scratch; d->panel = panel; d->savebuf = savebuf; d->savecap = savecap;
     d->shown = -1;
-    farm_set_viewport(VIEW_W, VIEW_H);
     view_init(&d->view, frame_px, ground_px);
     app_init(&d->app, was_on);
 }

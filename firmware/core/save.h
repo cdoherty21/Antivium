@@ -8,7 +8,7 @@
 #include "farm.h"
 
 #define SAVE_MAGIC   0x46544e41u   /* "ANTF" little-endian */
-#define SAVE_VERSION 1
+#define SAVE_VERSION 2            /* 2: fixed map (wait_until replaces the zoom unlock flag) */
 #define SAVE_HEADER  16            /* magic, sequence, payload length, crc32 */
 /* Upper bound for a full farm, for sizing buffers. */
 #define SAVE_MAX     (SAVE_HEADER + 64 + sizeof(plan_t) + sizeof(queen_t) + MAX_EGGS * 40 + MAX_PILES * 8 + \

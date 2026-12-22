@@ -9,7 +9,7 @@
 #define PI 3.14159265358979323846
 #define DAY 86400.0
 static const double SCOOP_MIN = 65, SCOOP_MAX = 135, EGG_REST = 20 * 60;
-static const double EGG_DAYS = 10, LARVA_DAYS = 11, PUPA_DAYS = 10;
+static const double EGG_DAYS = 2, LARVA_DAYS = 3, PUPA_DAYS = 3;
 static const double Q_WALK = 11, Q_TURN = 4.5, Q_RESTS = 7, Q_LAYS = 2.4, Q_DROP = 1.35;
 
 static double clampd(double v, double a, double b) { return v < a ? a : v > b ? b : v; }
@@ -29,8 +29,9 @@ static double plan_random(farm_t *A) { return mix(&A->colony.rng, A->seed ^ 0x28
 static double work_random(farm_t *A) { return mix(&A->worker_rng, A->seed ^ 0x4c295a63, &A->worker_rng_set); }
 static double work_range(farm_t *A, double a, double b) { return a + (b - a) * work_random(A); }
 static double scoop_seconds(double unit) { return SCOOP_MIN + (SCOOP_MAX - SCOOP_MIN) * clampd(unit, 0, 1); }
+/* 3.5 times as many pellets per segment than the original pace: the fixed map fills in about four weeks. */
 static int pellet_count(const job_t *j) {
-    return j->kind != K_NONE && j->kind != K_SHAFT ? 12 + (int)jround(j->r * .32) : 5 + (int)jround(j->r / 4.0);
+    return (int)jround(3.5 * (j->kind != K_NONE && j->kind != K_SHAFT ? 12 + (int)jround(j->r * .32) : 5 + (int)jround(j->r / 4.0)));
 }
 const char *farm_brood_stage(double age) {
     return age < EGG_DAYS * DAY ? "egg" : age < (EGG_DAYS + LARVA_DAYS) * DAY ? "larva" :
@@ -69,30 +70,8 @@ int farm_route(const farm_t *A, int from, int to, path_t *out) {
 }
 
 /* ------------------------------------------------------------------ view bookkeeping (index.html measure/cut/unlockFor) */
-static int view_w = 606, view_h = 355;
-void farm_set_viewport(int vw, int vh) { view_w = vw; view_h = vh; }
-static void node_xy(const node_t *p, double *x, double *y) { *x = p->x * FARM_W; *y = FARM_GROUND + p->y * FARM_DEEP; }
-static void bound_node(farm_t *A, const node_t *p) {
-    double x, y, r = p->r ? p->r : 7; node_xy(p, &x, &y);
-    A->b_left = mind(A->b_left, x - r); A->b_right = maxd(A->b_right, x + r); A->b_bottom = maxd(A->b_bottom, y + r);
-}
-void farm_reindex(farm_t *A) {
-    A->b_left = 0; A->b_right = FARM_W; A->b_bottom = FARM_H;
-    for (int i = 0; i < A->nnodes; i++) bound_node(A, &A->map[i]);
-    A->ground_rev++;
-}
-static void unlock_for(farm_t *A, const node_t *p);
-void farm_relock_check(farm_t *A) {            /* index.html terrain(): re-test every node after a load */
-    farm_reindex(A);
-    if (A->has_colony && !A->colony.unlocked) for (int i = 0; i < A->nnodes; i++) unlock_for(A, &A->map[i]);
-}
-static void unlock_for(farm_t *A, const node_t *p) {
-    if (!A->has_colony || A->colony.unlocked || p->parent < 0) return;
-    double hz = maxd((double)view_w / FARM_W, (double)view_h / FARM_H), hx = FARM_W / 2.0, hy = FARM_H / 2.0;
-    double x, y, r = p->r ? p->r : 7; node_xy(p, &x, &y);
-    if (x - r < hx - view_w / (2 * hz) || x + r > hx + view_w / (2 * hz) || y + r > hy + view_h / (2 * hz)) A->colony.unlocked = true;
-}
-static void cut(farm_t *A, int idx) { bound_node(A, &A->map[idx]); unlock_for(A, &A->map[idx]); A->ground_rev++; }
+void farm_reindex(farm_t *A) { A->ground_rev++; }
+static void cut(farm_t *A, int idx) { (void)idx; A->ground_rev++; }
 
 /* ------------------------------------------------------------------ colony.js: excavation plans */
 static void point(const node_t *p, double *x, double *y) { *x = p->x * FARM_W; *y = p->y * FARM_DEEP; }
@@ -117,6 +96,21 @@ static bool clear_ray(const farm_t *A, int anchor, const double pts[][2], int np
         px = x; py = y;
     }
     return true;
+}
+
+#define EDGE 12
+#define DEPTH (FARM_MAP_BOTTOM - FARM_GROUND)
+static bool in_map(double x, double y, double r) {
+    return x - r >= FARM_MAP_LEFT + EDGE && x + r <= FARM_MAP_RIGHT - EDGE && y + r <= DEPTH - EDGE;
+}
+/* Free soil around a point: the distance to the nearest tunnel wall, capped. */
+static double emptiness(const farm_t *A, double X, double Y) {
+    double d = 60;
+    for (int i = 0; i < A->nnodes; i++) {
+        double x, y; point(&A->map[i], &x, &y);
+        d = mind(d, hypot(x - X, y - Y) - (A->map[i].r ? A->map[i].r : 7));
+    }
+    return maxd(0, d);
 }
 
 static void frontier_remove(plan_t *c, int idx) {
@@ -147,13 +141,33 @@ static void grow(farm_t *A, int food) {
         if (t->id != c->root && t->id != c->last_tip && t->uses == 1) fork_sites[nfork++] = k;
     }
     bool wants_fork = nfork > 0 && (c->since_fork >= 3 || RAND() < (shallow_fork ? .72 : .48));
-    struct { int t; double pts[2][2]; int kind; double r, b, score; bool ok; } best = {0};
+    /* Later digs also branch from anywhere in the nest toward the emptiest soil (colony.js). */
+    static int16_t kids[MAX_NODES];
+    memset(kids, 0, (size_t)A->nnodes * sizeof kids[0]);
+    for (int i = 0; i < A->nnodes; i++) if (map[i].parent >= 0) kids[map[i].parent]++;
+    bool infill_from = c->stage >= 4;
+    /* t < 0: an infill anchor that is not on the frontier */
+    struct { int t, id; double pts[2][2]; int kind; double r, b, score; bool ok; } best = {0};
     for (int trial = 0; trial < 64; trial++) {
         bool forking = wants_fork && trial < 48;
         const int *sites = forking ? fork_sites : all_sites; int ns = forking ? nfork : c->nfrontier;
         if (trial == 48 && best.ok && wants_fork) break;
         int ti = sites[(int)floor(RAND() * ns)];
-        tip_t *t = &c->frontier[ti];
+        tip_t spot = c->frontier[ti], *t = &spot; bool aimed = false; double aim = 0;
+        if (infill_from && trial % 4 == 3) {
+            double tx = RANGE(FARM_MAP_LEFT + EDGE, FARM_MAP_RIGHT - EDGE), ty = RANGE(30, DEPTH - EDGE);
+            int near = -1; double nd = INFINITY;
+            for (int i = 0; i < A->nnodes; i++) {
+                if (i == c->root || kids[i] > (map[i].kind == K_TUNNEL ? 1 : 2)) continue;
+                double px, py; point(&map[i], &px, &py);
+                double d = hypot(px - tx, py - ty);
+                if (d < nd) { nd = d; near = i; }
+            }
+            if (near >= 0) {
+                double px, py; point(&map[near], &px, &py);
+                spot = (tip_t){near, atan2(ty - py, tx - px), 0, 0}; ti = -1; aimed = true; aim = spot.angle;
+            }
+        }
         double x, y; point(&map[t->id], &x, &y);
         int kind;
         if (needs_brood) kind = K_NURSERY; else if (needs_food) kind = K_PANTRY;
@@ -163,7 +177,8 @@ static void grow(farm_t *A, int food) {
         int side = RAND() < .5 + left_weight * .5 ? -1 : 1;
         double sideways = side == 1 ? RANGE(-.43, .64) : RANGE(2.5, 3.57);
         double a;
-        if (t->id == c->root) a = RANGE(.64, 2.52);
+        if (aimed) a = aim + RANGE(-.35, .35);
+        else if (t->id == c->root) a = RANGE(.64, 2.52);
         else if (forking || (!probe_down && trial % 4 != 0)) a = sideways;
         else if (probe_down && trial % 3 != 0) a = RANGE(.67, 2.47);
         else a = clampd(t->angle + RANGE(-1.28, 1.28), -.43, PI + .43);
@@ -171,30 +186,41 @@ static void grow(farm_t *A, int food) {
         double b = a + RANGE(-.77, .77);
         double X = x + length * (cos(a) * .5 + cos(b) * .5), Y = y + length * (sin(a) * .5 + sin(b) * .5);
         double pts[2][2] = {{x + cos(a) * length * .5, y + sin(a) * length * .5}, {X, Y}};
-        if (pts[0][1] < 14 || Y < r + 9 || !clear_ray(A, t->id, pts, 2, r)) continue;
+        if (pts[0][1] < 14 || Y < r + 9 || !in_map(pts[0][0], pts[0][1], 7) || !in_map(X, Y, r) || !clear_ray(A, t->id, pts, 2, r)) continue;
+        double room = emptiness(A, X, Y);
         double spread = maxd(0, maxd(left - X, X - right));
         double score = RANGE(-1.3, 1.3) + soil(A->seed, X, Y) * 1.05 +
             (probe_down ? maxd(0, Y - deepest) * .038 :
              fabs(X - x) * (width < 210 ? .031 : .02) + mind(55, spread) * .024 - maxd(0, Y - y) * .014) -
             (shallow_fork ? maxd(0, Y - 114) * .021 : 0) - t->uses * .6 +
-            mind(1, t->recent * .25) + (kind == K_PANTRY && food > 0 ? .55 : 0) + (kind == K_SPOIL && c->nspoil > 5 ? .45 : 0);
+            mind(1, t->recent * .25) + (kind == K_PANTRY && food > 0 ? .55 : 0) + (kind == K_SPOIL && c->nspoil > 5 ? .45 : 0) + room * .05;
         if (!best.ok || score > best.score) {
-            best.ok = true; best.t = ti; memcpy(best.pts, pts, sizeof pts); best.kind = kind; best.r = jround(r); best.b = b; best.score = score;
+            best.ok = true; best.t = ti; best.id = t->id; memcpy(best.pts, pts, sizeof pts); best.kind = kind; best.r = jround(r); best.b = b; best.score = score;
         }
     }
     if (!best.ok) {
+        /* The lowest tip may have untouched soil directly below it: a narrow escape shaft. */
         int ti = 0;
         for (int k = 1; k < c->nfrontier; k++) if (!(map[c->frontier[ti].id].y >= map[c->frontier[k].id].y)) ti = k;
         double x, y; point(&map[c->frontier[ti].id], &x, &y);
-        best.ok = true; best.t = ti; best.pts[0][0] = x; best.pts[0][1] = y + 34;
-        best.pts[1][0] = x + RANGE(-11, 11); best.pts[1][1] = y + 68;
-        best.kind = needs_brood ? K_NURSERY : K_SHAFT; best.r = needs_brood ? 23 : 8; best.b = PI / 2;
+        double r = needs_brood ? 23 : 8, X = x + RANGE(-11, 11);
+        double pts[2][2] = {{x, y + 34}, {X, y + 68}};
+        if (in_map(X, y + 68, r) && clear_ray(A, c->frontier[ti].id, pts, 2, r)) {
+            best.ok = true; best.t = ti; best.id = c->frontier[ti].id; memcpy(best.pts, pts, sizeof pts);
+            best.kind = needs_brood ? K_NURSERY : K_SHAFT; best.r = r; best.b = PI / 2;
+        }
     }
-    tip_t *t = &c->frontier[best.t];
-    c->since_fork = t->uses > 0 ? 0 : c->since_fork + 1;
-    c->anchor = t->id; t->uses++; t->recent = 0;
-    int anchor_id = t->id;
-    if (t->uses >= 2) frontier_remove(c, best.t);
+    if (!best.ok) {                        /* no room left to dig: rest and look again in an hour */
+        c->njobs = 0; c->waiting = true; c->wait_until = A->time + 3600; return;
+    }
+    if (best.t >= 0) {
+        tip_t *t = &c->frontier[best.t];
+        c->since_fork = t->uses > 0 ? 0 : c->since_fork + 1;
+        t->uses++; t->recent = 0;
+        if (t->uses >= 2) frontier_remove(c, best.t);
+    } else c->since_fork = c->since_fork + 1;
+    c->anchor = best.id;
+    int anchor_id = best.id;
     double x, y; point(&map[anchor_id], &x, &y);
     int parent = -1;
     c->njobs = 0;
@@ -256,7 +282,6 @@ static int excavate(farm_t *A, job_t *job, int parent, int worker) {
     if (job->kind && job->kind != K_SHAFT && c->nrooms < MAX_LIST) c->rooms[c->nrooms++] = index;
     if (job->kind == K_PANTRY && c->npantries < MAX_LIST) c->pantries[c->npantries++] = index;
     if (job->kind == K_SPOIL && c->ndumps < MAX_LIST) c->dumps[c->ndumps++] = index;
-    if (p->x * FARM_W - p->r < 0 || p->x * FARM_W + p->r > FARM_W || FARM_GROUND + p->y * FARM_DEEP + p->r > FARM_H) c->unlocked = true;
     return index;
 }
 
@@ -274,15 +299,18 @@ static void plan_advance(farm_t *A, int food) {
         grow(A, food); return;
     }
     for (int k = 0; k < c->njobs; k++) if (c->jobs[k].done < 0) return;
-    job_t *end = &c->jobs[c->njobs - 1];
-    c->stage++; c->last_tip = end->done;
-    if (c->nfrontier < MAX_FRONTIER) c->frontier[c->nfrontier++] = (tip_t){end->done, end->angle, 0, 3};
-    if (c->nfrontier > 18) {
-        int down = 0;
-        for (int k = 1; k < c->nfrontier; k++) if (!(A->map[c->frontier[down].id].y >= A->map[c->frontier[k].id].y)) down = k;
-        tip_t keep[MAX_FRONTIER]; int nk = 0; keep[nk++] = c->frontier[down];
-        for (int k = c->nfrontier - 16; k < c->nfrontier; k++) if (k != down) keep[nk++] = c->frontier[k];
-        memcpy(c->frontier, keep, (size_t)nk * sizeof(tip_t)); c->nfrontier = nk;
+    if (c->waiting) { if (A->time < c->wait_until) return; c->waiting = false; }
+    if (c->njobs) {
+        job_t *end = &c->jobs[c->njobs - 1];
+        c->stage++; c->last_tip = end->done;
+        if (c->nfrontier < MAX_FRONTIER) c->frontier[c->nfrontier++] = (tip_t){end->done, end->angle, 0, 3};
+        if (c->nfrontier > 18) {
+            int down = 0;
+            for (int k = 1; k < c->nfrontier; k++) if (!(A->map[c->frontier[down].id].y >= A->map[c->frontier[k].id].y)) down = k;
+            tip_t keep[MAX_FRONTIER]; int nk = 0; keep[nk++] = c->frontier[down];
+            for (int k = c->nfrontier - 16; k < c->nfrontier; k++) if (k != down) keep[nk++] = c->frontier[k];
+            memcpy(c->frontier, keep, (size_t)nk * sizeof(tip_t)); c->nfrontier = nk;
+        }
     }
     grow(A, food);
 }
@@ -353,7 +381,6 @@ static void prepare_colony(farm_t *A) {
     c->root = c->anchor = i; c->last_tip = -1; c->strategy = 0;
     A->has_colony = true;
     if (A->queen.room >= 0 && A->queen.room < A->nnodes) { A->map[A->queen.room].kind = K_NURSERY; c->rooms[c->nrooms++] = A->queen.room; }
-    c->unlocked = A->b_left < 0 || A->b_right > FARM_W || A->b_bottom > FARM_H;
     for (int id = 0; id < A->nants; id++) {
         ant_t *u = &A->ants[id];
         u->worker = id;
@@ -451,7 +478,8 @@ static void assign(farm_t *A, ant_t *u) {
     }
     if (HAUL() || seek_food(A, u)) return;
 #undef HAUL
-    int nb = c->nrooms < 5 ? c->nrooms : 5;
+    /* While digging they stay near the newest rooms; in a finished nest they roam all of it. */
+    int nb = c->njobs ? (c->nrooms < 5 ? c->nrooms : 5) : c->nrooms;
     if (nb && work_random(A) < .24) {
         int target = c->rooms[c->nrooms - nb + (int)floor(work_random(A) * nb)];
         double wait = work_range(A, 4, 17);

@@ -14,6 +14,16 @@
 #define FARM_DEEP 312
 #define FARM_H (FARM_GROUND + FARM_DEEP)
 #define FARM_STEP 14
+/* The fixed map (colony.js MAP): the device's 606 x 355 view at zoom 0.75, centred on the farm.
+ * Tunnels never leave it, so the whole farm is always on screen at one zoom. */
+#define FARM_MAP_ZOOM   0.75
+#define FARM_MAP_W      (606 / FARM_MAP_ZOOM)
+#define FARM_MAP_H      (355 / FARM_MAP_ZOOM)
+#define FARM_MAP_SKY    72
+#define FARM_MAP_LEFT   (FARM_W / 2.0 - FARM_MAP_W / 2)
+#define FARM_MAP_RIGHT  (FARM_W / 2.0 + FARM_MAP_W / 2)
+#define FARM_MAP_TOP    (FARM_GROUND - FARM_MAP_SKY)
+#define FARM_MAP_BOTTOM (FARM_GROUND - FARM_MAP_SKY + FARM_MAP_H)
 
 #define MAX_NODES 8192      /* digging stops when the tree is full (many months of growth) */
 #define MAX_ANTS 80         /* CLOCK.displayPopulation */
@@ -55,7 +65,8 @@ typedef struct { int32_t node, worker; } spoil_t;
 
 typedef struct {
     int32_t root, stage, anchor, last_tip, since_fork, strategy;
-    int32_t rng; bool rng_set, laid, unlocked;
+    int32_t rng; bool rng_set, laid, waiting;
+    double wait_until;       /* waiting: the map had no room left; look again at this time */
     int32_t njobs, nfrontier, nspoil, npantries, ndumps, nrooms;
     job_t jobs[MAX_JOBS];
     tip_t frontier[MAX_FRONTIER];
@@ -102,9 +113,7 @@ typedef struct {
     double piles[MAX_PILES];
     ant_t ants[MAX_ANTS];
     node_t map[MAX_NODES];
-    /* view helpers (not saved): extent of the dug tree in world pixels */
-    double b_left, b_right, b_bottom;
-    uint32_t ground_rev;     /* bumps whenever the ground image must be redrawn */
+    uint32_t ground_rev;     /* not saved */     /* bumps whenever the ground image must be redrawn */
 } farm_t;
 
 /* Uniform [0,1) source for the few non-seeded choices made when a farm is created. */
@@ -113,13 +122,9 @@ typedef double (*farm_random_fn)(void *ctx);
 void farm_new(farm_t *A, int workers, farm_random_fn rnd, void *ctx);
 void farm_step(farm_t *A, double dt);         /* one simulation step; call with dt <= 0.05 */
 void farm_advance(farm_t *A, double seconds); /* split into <= 0.05 s steps like the web app */
-void farm_reindex(farm_t *A);                 /* recompute bounds */
-void farm_relock_check(farm_t *A);            /* after loading: bounds + home-view unlock test */
+void farm_reindex(farm_t *A);                 /* after loading: redraw the ground */
 const char *farm_brood_stage(double age);     /* "egg" | "larva" | "pupa" | "adult" */
 int farm_route(const farm_t *A, int from, int to, path_t *out);   /* 1: found */
 double farm_queen_pose(const queen_t *q);
-
-/* Home view for the device viewport, used to decide when the farm outgrows it. */
-void farm_set_viewport(int vw, int vh);
 
 #endif
