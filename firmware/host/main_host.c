@@ -132,6 +132,21 @@ static int test(void) {
     { view_t v; view_init(&v, FRAME, GROUND); cam_t home = v.cam; view_update_camera(&v, &FARM);
       CHECK(!memcmp(&home, &v.cam, sizeof home) && fabs(v.cam.z - FARM_MAP_ZOOM) < 1e-12,
             "the camera never moves: whole map at zoom %.2f", v.cam.z); }
+    printf("opening\n");
+    farm_new(&FARM, APP_WORKERS, h_random, &h);
+    int l = 0, r = 0, diggers = 0; long bunched = 0, steps = 36000; bool dug[MAX_ANTS] = {0};
+    for (int k = 0; k < FARM.nants; k++) { double d = (FARM.ants[k].x - FARM.roots[0]) * FARM_W; l += d < -20; r += d > 20; }
+    CHECK(l == 3 && r == 3, "the ants start spread out on both sides of the entrance");
+    for (long i = 0; i < steps; i++) {
+        farm_step(&FARM, .05); int near_door = 0;
+        for (int k = 0; k < FARM.nants; k++) {
+            const ant_t *u = &FARM.ants[k]; if (u->job.type == J_DIG) dug[k] = true;
+            near_door += u->y == 0 && fabs(u->x - FARM.roots[0]) * FARM_W < 12;
+        }
+        bunched += near_door >= 3;
+    }
+    for (int k = 0; k < FARM.nants; k++) diggers += dug[k];
+    CHECK(diggers >= 3 && bunched * 10 < steps, "they pace the surface and take turns: %d diggers in 30 min, bunched %.1f%% of the time", diggers, 100.0 * bunched / steps);
     printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
 }

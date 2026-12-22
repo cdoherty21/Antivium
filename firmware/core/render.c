@@ -105,6 +105,14 @@ static void line(real x, real y, real X, real Z, real w) {
     int n = (int)ceil(hypot(X - x, Z - y)); if (!n) n = 1;
     for (int i = 0; i <= n; i++) dot(x + (X - x) * i / n, y + (Z - y) * i / n, w);
 }
+static void disk(real x, real y, real w, real h);
+/* A seed on the mound (index.html grain): a pale grain with a dark rim, readable on soil and on sky. */
+static void grain(real x, real y, bool flat) {
+    ink = 0;
+    if (flat) { disk(x, y, 2, 1); ink = 255; fill_rect(jround(x) - 1, jround(y), 3, 1); }
+    else { disk(x, y, 1, 2); ink = 255; fill_rect(jround(x), jround(y) - 1, 1, 3); }
+    ink = 0;
+}
 static void disk(real x, real y, real w, real h) {
     if (h == 0) return;                                   /* JS: 0/0 -> NaN -> fillRect draws nothing */
     for (int j = (int)-h; j <= h; j++) {
@@ -213,6 +221,11 @@ static void camera_transform(const view_t *v) {
 }
 
 /* ------------------------------------------------------------------ ground (index.html renderGround) */
+/* The mound over the entrance (index.html mound): the soil the ants have carried up. It grows with
+   the nest and stops at a size that suits the whole-farm view. */
+typedef struct { real x, w, h; } mound_t;
+static mound_t mound(const farm_t *A) { real w = farm_mound_w(A); return (mound_t){W * A->roots[0], w, w * .36}; }
+static real mound_at(mound_t m, real x) { if (m.w <= 0) return 0; real t = (x - m.x) / m.w; return fabs(t) >= 1 ? 0 : m.h * pow(1 - t * t, .6); }
 static void render_ground(view_t *v, const farm_t *A) {
     G = &v->ground; memset(G->px, 255, (size_t)G->w * G->h);
     camera_transform(v);
@@ -248,9 +261,24 @@ static void render_ground(view_t *v, const farm_t *A) {
         fill_poly(pts, 24);
     }
     mode = OVER;
-    if (bottom >= Y && top <= Y + 5) {
-        ink = 0;
-        for (int i = 0; i < A->npiles; i++) { real x = A->piles[i] * W; if (x >= left - 8 && x <= right + 8) disk(x, Y - 2, 4, 3); }
+    mound_t m = mound(A);
+    if (m.w > 2) {
+        real pts[2 * 36]; int n = 0;
+        apply(m.x - m.w, Y + 1, &pts[0], &pts[1]); n++;
+        for (int k = 0; k <= 32; k++) { real x = m.x - m.w + k * m.w / 16; apply(x, Y - mound_at(m, x), &pts[2 * n], &pts[2 * n + 1]); n++; }
+        apply(m.x + m.w, Y + 1, &pts[2 * n], &pts[2 * n + 1]); n++;
+        ink = 0; fill_poly(pts, n);
+        ink = 255;
+        for (int y = (int)floor((Y - m.h) / stride) * stride; y < Y; y += stride)
+            for (int x = (int)floor((m.x - m.w) / stride) * stride; x < m.x + m.w; x += stride) {
+                uint32_t h = ((uint32_t)(x + 91) * 1597334677u) ^ ((uint32_t)(y + 27) * 3812015801u) ^ (uint32_t)A->seed;
+                int X = x + (int)(h % (uint32_t)stride), Z = y + (int)((h >> 8) % (uint32_t)stride);
+                if ((h >> 4) % 5 != 0 && Z < Y && Z > Y - mound_at(m, X) + 1.5) dot(X, Z, size);
+            }
+        real c = mind(4, 2 + m.h * .15), q[8];          /* the crater: an open funnel down to the entrance */
+        apply(m.x - 3.5, Y + 3, &q[0], &q[1]); apply(m.x + 3.5, Y + 3, &q[2], &q[3]);
+        apply(m.x + c, Y - m.h - 1, &q[4], &q[5]); apply(m.x - c, Y - m.h - 1, &q[6], &q[7]);
+        fill_poly(q, 4);
     }
 }
 
@@ -269,23 +297,29 @@ void view_draw(view_t *v, const farm_t *A) {
     if (A->has_colony) for (int k = 0; k < A->colony.nrooms; k++) {
         const node_t *room = &A->map[A->colony.rooms[k]]; real x, y; world_xy(room->x, room->y, &x, &y);
         int count = room->deposits ? room->deposits : room->seeds;
+        real floor_y = y + (room->height ? room->height : room->r ? room->r : 7) * .62; double d[2];
         for (int i = 0; i < count; i++) {
-            real X = x + (i % 5 - 2) * 4, Yy = y + 5 + (i / 5) * 3;
-            if (room->kind == K_PANTRY) disk(X, Yy, 1, 2); else dot(X, Yy, 2);
+            uint32_t h = farm_heap_spot(i, 5, 3.6, 2.6, A->colony.rooms[k], d);
+            if (room->kind == K_PANTRY) { if (h & 4) disk(x + d[0], floor_y + d[1], 2, 1); else disk(x + d[0], floor_y + d[1], 1, 2); }
+            else dot(x + d[0], floor_y + d[1], 2);
         }
     }
     if (A->rain > 0) for (int i = 0; i < FARM_MAP_W / 6; i++) {     /* rain across the whole map's sky */
         real x = FARM_MAP_LEFT + fmod(i * 67, FARM_MAP_W), y = FARM_MAP_TOP + fmod(i * 39 + A->time * 95, FARM_MAP_SKY);
         line(x, y, x - 1, y + 3, 1);
     }
-    for (int i = 0; i < A->food; i++) disk(W * A->roots[0] + (i % 5 - 2) * 4, Y - 5 - (i / 5) * 3, 2, 1);
+    mound_t mnd = mound(A);
+    for (int i = 0; i < A->food; i++) {         /* the seed heap beside the mound */
+        double d[2]; uint32_t h = farm_heap_spot(i, 12, 3, 2.2, 1, d); real X = mnd.x + mnd.w + 20 + d[0];
+        grain(X, Y - mound_at(mnd, X) - 2 + d[1], h & 4);
+    }
     for (int k = 0; k < A->nants; k++) {
         const ant_t *u = &A->ants[k]; real x, y; world_xy(u->x, u->y, &x, &y);
         int left = u->job.type ? path_left(&u->job.path) : 0;
         real q = u->job.type == J_DIG && !left && fmod(A->time, 4) < 1.35 ? sin(A->time * 13) * .65 : 0;
         real lane = left && u->y > .004 ? 1.9 : 0;
         real px = x + cos(u->angle) * q - sin(u->angle) * lane;
-        real py = y - 8 * maxd(0, 1 - u->y * FARM_DEEP / 10) + q + cos(u->angle) * lane;
+        real py = y - (8 + mound_at(mnd, x)) * maxd(0, 1 - u->y * FARM_DEEP / 10) + q + cos(u->angle) * lane;
         insect(px, py, u->angle, u->step, A->time, u->brood.stage == B_NONE && u->job.type == J_HAUL);
         if (u->brood.stage == B_CARRY) paint_egg(px + cos(u->angle) * 8 * ANT_SCALE, py + sin(u->angle) * 8 * ANT_SCALE);
         if (u->job.type == J_RETURNSEED || u->job.type == J_CACHE) { ink = 0; disk(px + cos(u->angle) * 8 * ANT_SCALE, py + sin(u->angle) * 8 * ANT_SCALE, 2, 1); }
@@ -301,7 +335,7 @@ void view_draw(view_t *v, const farm_t *A) {
         else { ink = 0; disk(ex, ey, stage[0] == 'l' ? 4 : 5, 2); ink = 255; dot(ex - 1, ey, 1); }
     }
     real x, y; world_xy(qn->x, qn->y, &x, &y);
-    real surface = 8 * maxd(0, 1 - qn->y * FARM_DEEP / 10);
+    real surface = (8 + mound_at(mnd, x)) * maxd(0, 1 - qn->y * FARM_DEEP / 10);
     queen_sprite(qn->step, A->time, qn->walk, (int)farm_queen_pose(qn));
     bool traveling = qn->state == Q_ENTRANCE || qn->state == Q_TRAVEL;
     real w = traveling ? 32 : 38, h = traveling ? 18 : 21;

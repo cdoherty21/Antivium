@@ -222,3 +222,30 @@ test('after its first simulated day a desk colony has branched much wider than i
  `));
  assert.ok(stats.connected&&stats.rooms>=2&&stats.width>=stats.depth*1.6,JSON.stringify(stats));
 });
+test('a new colony paces the surface and takes turns digging until everyone fits below',()=>{
+ const {run}=sim(7,1024,600);
+ const r=JSON.parse(run(`N=6;create();const spawn=A.ants.map(u=>(u.x-A.roots[0])*P.W);
+ const diggers=new Set();let steps=0,bunched=0;
+ for(let i=0;i<36000;i++){stepColony(.05);steps++;
+  let near=0;for(const u of A.ants){if(u.job?.type==='dig')diggers.add(u.worker);if(u.y===0&&Math.abs(u.x-A.roots[0])*P.W<12)near++}
+  if(near>=3)bunched++}
+ JSON.stringify({left:spawn.filter(x=>x<-20).length,right:spawn.filter(x=>x>20).length,diggers:diggers.size,bunched:bunched/steps,
+  inside:A.ants.every(u=>u.x*P.W>=P.MAP.left&&u.x*P.W<=P.MAP.right)})`));
+ assert.equal(r.left,3);assert.equal(r.right,3);assert.ok(r.inside);
+ assert.ok(r.diggers>=3,JSON.stringify(r));assert.ok(r.bunched<.1,JSON.stringify(r));
+});
+test('the mound is a dome that grows with the soil dug out and stops at its maximum',()=>{
+ const {run}=sim(7,1024,600);
+ const r=JSON.parse(run(`N=6;create();const at=n=>{A.map=Array.from({length:n},()=>({x:.5,y:.1,r:8,parent:0}));const m=mound();return {w:m.w,h:m.h,top:moundAt(m,m.x),side:moundAt(m,m.x+m.w/2),foot:moundAt(m,m.x+m.w)}};
+ JSON.stringify({none:at(0),small:at(30),mid:at(200),full:at(700),more:at(1400)})`));
+ assert.equal(r.none.top,0);assert.ok(r.small.w<r.mid.w&&r.mid.w<r.full.w);
+ assert.equal(r.full.w,46);assert.deepEqual(r.full,r.more);
+ assert.ok(r.full.top>r.full.side&&r.full.side>r.full.foot&&r.full.foot===0);
+});
+test('heaps have distinct, uneven spots that settle bottom row first',()=>{
+ const {run}=sim();
+ const p=JSON.parse(run('JSON.stringify(Array.from({length:14},(_,i)=>heapSpot(i,5,3.6,2.6,3)))'));
+ assert.equal(new Set(p.map(q=>q[0].toFixed(2)+','+q[1].toFixed(2))).size,14);
+ const gaps=new Set(p.slice(1,5).map((q,i)=>(q[0]-p[i][0]).toFixed(2)));assert.ok(gaps.size>1);
+ assert.ok(p[13][1]<p[0][1]-4);
+});

@@ -70,6 +70,9 @@ if(!APPLIANCE){setInterval(store,10000);onpagehide=store;document.onvisibilitych
 const rand=(lo,hi)=>lo+Math.random()*(hi-lo),clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
 function dot(g,x,y,s=1){g.fillRect(Math.round(x),Math.round(y),s,s)}
 function line(g,x,y,X,Z,w=1){let n=Math.ceil(Math.hypot(X-x,Z-y))||1;for(let i=0;i<=n;i++)dot(g,x+(X-x)*i/n,y+(Z-y)*i/n,w)}
+// A seed on the mound: a pale grain with a dark rim, readable on soil and on sky.
+function grain(g,x,y,flat){g.fillStyle='black';if(flat){disk(g,x,y,2,1);g.fillStyle='white';g.fillRect(Math.round(x)-1,Math.round(y),3,1)}
+ else{disk(g,x,y,1,2);g.fillStyle='white';g.fillRect(Math.round(x),Math.round(y)-1,1,3)}}
 function disk(g,x,y,w,h=w){for(let j=-h;j<=h;j++){let k=Math.round(w*Math.sqrt(1-j*j/(h*h)));g.fillRect(Math.round(x)-k,Math.round(y)+j,k*2+1,1)}}
 // Workers are drawn 1.5x life size so they read clearly with the whole farm on screen.
 const ANT=1.5
@@ -136,6 +139,18 @@ function viewButtons(){
  $('zoomout').disabled=!cam||cam.home;$('home').disabled=!cam||cam.home
  $('zoomin').disabled=!!cam&&cam.z>=baseZoom()*3-1e-9
 }
+// The mound over the entrance is the soil the ants have carried up. It grows with the nest and stops
+// at a size that suits the whole-farm view.
+const MOUND_W=46,MOUND_K=.05
+function mound(){let s=0;for(const p of A.map){const r=p.r||7;s+=r*r}
+ const w=Math.min(MOUND_W,Math.sqrt(s*MOUND_K));return {x:W*(A.roots[0]??.5),w,h:w*.36}}
+// Surface seeds lie in a heap on the ground just past the mound's right foot.
+function seedX(i){const m=mound();return m.x+m.w+20+heapSpot(i,12,3,2.2,1)[0]}
+function moundAt(m,x){const t=(x-m.x)/m.w;return !(Math.abs(t)<1)?0:m.h*Math.pow(1-t*t,.6)}
+// A loose heap: item i of a pile whose bottom row holds `base`. Rows narrow upward and every item is
+// nudged a little, so seeds, eggs and soil settle naturally instead of in a grid.
+function heapSpot(i,base,sx,sy,salt){let row=0,w=base;while(i>=w){i-=w;row++;w=Math.max(1,w-1)}
+ const h=Math.imul(i*7+row*13+salt,2654435761)>>>0;return [(i-(w-1)/2)*sx+(h%7-3)*.4+((row*29+salt)%5-2)*.5,-row*sy+((h>>>3)%5-2)*.35,h]}
 function renderGround(){
  if(!dirty)return;
  dirty=false;b.setTransform(1,0,0,1,0,0);b.fillStyle='white';b.fillRect(0,0,VW,VH)
@@ -171,8 +186,19 @@ function renderGround(){
   b.closePath()
  }
  b.fill()
- if(e.bottom>=Y&&e.top<=Y+5){
-  b.fillStyle='black';for(const q of A.piles){const x=q*W;if(x>=e.left-8&&x<=e.right+8)disk(b,x,Y-2,4,3)}
+ const m=mound()
+ if(m.w>2){
+  b.fillStyle='black';b.beginPath();b.moveTo(m.x-m.w,Y+1)
+  for(let k=0;k<=32;k++){const x=m.x-m.w+k*m.w/16;b.lineTo(x,Y-moundAt(m,x))}
+  b.lineTo(m.x+m.w,Y+1);b.closePath();b.fill()
+  b.fillStyle='white'
+  for(let y=Math.floor((Y-m.h)/stride)*stride;y<Y;y+=stride)
+  for(let x=Math.floor((m.x-m.w)/stride)*stride;x<m.x+m.w;x+=stride){
+   const n=(Math.imul(x+91,1597334677)^Math.imul(y+27,3812015801)^A.seed)>>>0,X=x+(n%stride),Z=y+((n>>>8)%stride);
+   if((n>>>4)%5!==0&&Z<Y&&Z>Y-moundAt(m,X)+1.5)dot(b,X,Z,Math.max(1,Math.round(.82/cam.z)))
+  }
+  const c=Math.min(4,2+m.h*.15);   // the crater: an open funnel down to the entrance
+  b.beginPath();b.moveTo(m.x-3.5,Y+3);b.lineTo(m.x+3.5,Y+3);b.lineTo(m.x+c,Y-m.h-1);b.lineTo(m.x-c,Y-m.h-1);b.closePath();b.fill()
  }
 }
 $('home').onclick=()=>{resetView();viewButtons()};
@@ -213,7 +239,8 @@ function create(){
  A={time:0,seed:Math.floor(rand(1,1e8)),ants:[],map:[],piles:[],food:0,rain:0,roots:[]}
  let m=1;A.roots.push(rand(.47,.53))
  for(let i=0;i<N;i++){
- let root=i%m,x=A.roots[root],sign=(i>=m?1:-1),p={x:clamp(x+sign*rand(.035,.13),.035,.965),y:0}
+ // Spread out along the surface on both sides of where the entrance will be.
+ let root=i%m,x=A.roots[root],sign=i%2?1:-1,p={x:clamp(x+sign*(.06+.11*(Math.floor(i/2)%4)+rand(0,.05)),.035,.965),y:0}
  A.ants.push({...p,root,angle:sign===1?Math.PI:0,state:'arrive',step:rand(0,6),v:rand(23,35),node:null,wait:0,heading:Math.PI/2+rand(-.6,.6),steps:0})}
  run()
 }
@@ -302,9 +329,18 @@ function seekFood(u,c){
  if(A.food<=0||pantry===undefined||A.ants.some(w=>['seed','pickseed','returnseed','cache'].includes(w.job?.type)))return false;
  return sendTo(u,c.root,'seed',{to:pantry});
 }
+// Until the tunnels have room for everyone, workers take turns: two fit below at first (one digs while
+// the other carries), then one more for every three segments dug. The rest pace the surface nearby.
+function roomBelow(){return 2+Math.floor((A.map.length-1)/3)}
+function below(u){let n=0;for(const a of A.ants)if(a!==u&&(a.y>0||(a.job&&a.job.type!=='patrol'&&(a.job.type==='dig'||a.job.path?.length>0))))n++;return n}
+function crowded(){return A.ants.length>roomBelow()}
+function patrol(u){const m=P.MAP,side=workRandom()<.5?-1:1,d=workRange(40,330);
+ u.job={type:'patrol',path:[],x:clamp(A.roots[0]*W+side*d,m.left+30,m.right-30)/W,wait:workRange(2,8)}}
 function assign(u){
  const c=A.colony;
  offerBrood(u);if(u.brood)return
+ const pace=u.node===c.root&&u.y===0&&crowded();
+ if(pace&&below(u)>=roomBelow()){patrol(u);return}
  const back=c.spoil.find(z=>z.worker===undefined);
  const haul=()=>{
   if(!back||!sendTo(u,back.node,'collect',{spoil:back.node}))return false;
@@ -316,6 +352,7 @@ function assign(u){
  const job=P.pickJob(c,A.map,u.node,u.worker);
  if(job){u.job={type:'dig',path:job.path,slot:job.j.key,parent:job.parent,wait:P.scoopSeconds(workRandom()),pelletPace:true};return;}
  if(haul()||seekFood(u,c))return;
+ if(pace){patrol(u);return}
  // Idle workers pause, groom, or inspect nearby rooms, rather than all crowding the face.
  // While digging they stay near the newest rooms; in a finished nest they roam all of it.
  const nearby=c.jobs.length?c.rooms.slice(-5):c.rooms;
@@ -330,6 +367,7 @@ function tick(u,dt){
   }return
  }
  const c=A.colony;
+ if(u.state==='arrive'&&u.y===0&&crowded()){u.state='ready';u.node=c.root;patrol(u);return}
  if(u.state==='arrive'){if(go(u,A.map[c.root],dt)){u.node=c.root;u.state='ready'}return;}
  if(!u.job){
   if(!Number.isInteger(u.node)||Q.route(A.map,u.node,c.root)===null){u.job={type:'relocate',path:[]};return}
@@ -338,6 +376,10 @@ function tick(u,dt){
  const j=u.job;
  if(j.type==='relocate'){
   if(go(u,{x:u.x,y:0},dt)){u.state='arrive';delete u.job}return
+ }
+ if(j.type==='patrol'){   // walk out along the surface, pause, then come back to the entrance for a turn
+  if(j.wait>0){if(go(u,{x:j.x,y:0},dt))j.wait-=dt;return}
+  if(go(u,A.map[c.root],dt)){u.node=c.root;delete u.job}return
  }
  if(j.type==='pickseed'){
   if(go(u,{x:j.x,y:0},dt)){if(A.food>0){A.food--;j.type='returnseed';}else delete u.job;}return
@@ -370,9 +412,11 @@ function tick(u,dt){
    if(A.piles.length<100)A.piles.push(x);
   }else A.map[j.to].deposits=Math.min(12,(A.map[j.to].deposits||0)+1);
   dirty=true;
-  if(j.rest)u.job={type:'rest',path:[],wait:workRange(2,9)};else delete u.job
+  // A digger back on the surface hands its turn to a waiting worker while the tunnels are still small.
+  if(j.rest&&j.to===c.root&&crowded())patrol(u)
+  else if(j.rest)u.job={type:'rest',path:[],wait:workRange(2,9)};else delete u.job
  }else if(j.type==='seed'){
-  if(A.food>0)u.job={type:'pickseed',path:[],to:j.to??c.pantries.at(-1),x:A.roots[0]+((A.food-1)%5-2)*4/W};
+  if(A.food>0)u.job={type:'pickseed',path:[],to:j.to??c.pantries.at(-1),x:seedX(A.food-1)/W};
   else delete u.job
  }else if(j.type==='rest'||j.type==='inspect'){
   j.wait-=dt;if(j.wait<=0)delete u.job
@@ -384,10 +428,10 @@ function drawRooms(){
  for(const id of A.colony?.rooms||[]){
   const room=A.map[id];if(!room)continue;
   const [x,y]=xy(room);
-  const count=room.deposits||room.seeds||0;
+  const count=room.deposits||room.seeds||0,floor=y+(room.height||room.r||7)*.62;
   ctx.fillStyle='black';
-  for(let i=0;i<count;i++){const X=x+(i%5-2)*4,Y=y+5+Math.floor(i/5)*3;
-   if(room.kind==='pantry')disk(ctx,X,Y,1,2);else dot(ctx,X,Y,2);
+  for(let i=0;i<count;i++){const [dx,dy,h]=heapSpot(i,5,3.6,2.6,id);
+   if(room.kind==='pantry'){if(h&4)disk(ctx,x+dx,floor+dy,2,1);else disk(ctx,x+dx,floor+dy,1,2)}else dot(ctx,x+dx,floor+dy,2);
   }
  }
 }
@@ -419,7 +463,9 @@ function tickQueen(dt){
   }
  }
  if(q.state==='entrance'){
-  if(queenGo(q,{x:A.roots[0],y:0},dt)&&q.route.length){q.node=q.route.shift();q.state='travel'}
+  // Until her nursery is dug she strolls to one side, leaving the entrance to the diggers.
+  const x=A.roots[0]+(q.route.length?0:(A.roots[0]<.5?1:-1)*(Math.floor(A.time/40)%2?.17:.11))
+  if(queenGo(q,{x,y:0},dt)&&q.route.length){q.node=q.route.shift();q.state='travel'}
  }else if(q.state==='travel'){
   if(q.route.length&&queenGo(q,A.map[q.route[0]],dt))q.node=q.route.shift()
   if(!q.route.length){q.state='orient';q.wait=90}
@@ -431,7 +477,7 @@ function tickQueen(dt){
   q.wait-=dt
   if(q.wait<=0&&A.eggs.length<qr.maxEggs&&!A.eggs.some(e=>e.state==='fresh'||e.state==='carried')){q.state='lay';q.layTime=0}
  }else if(q.state==='lay'){
-  Q.advanceLay(q,dt,()=>A.eggs.push({id:(A.nextEggId=(A.nextEggId||0)+1),state:'fresh',dx:-15,dy:5}))
+  Q.advanceLay(q,dt,()=>A.eggs.push({id:(A.nextEggId=(A.nextEggId||0)+1),state:'fresh',dx:-15+(A.nextEggId%3-1)*3,dy:5+(A.nextEggId%2)*2}))
   if(q.state==='rest')q.wait=CLOCK.eggRest
  }
 }
@@ -451,7 +497,7 @@ function tickBrood(u,dt){
  if(b.stage==='approach'){
   if(e&&go(u,roomPoint(e.dx,e.dy),dt)){e.state='carried';b.stage='carry'}
  }else if(b.stage==='carry'){
-  const n=A.eggs.filter(x=>x.state==='stored').length, dx=4+(n%3)*4,dy=10+Math.floor(n/3)*3
+  const n=A.eggs.filter(x=>x.state==='stored').length, s=heapSpot(n,4,4.2,3.4,7), dx=6+s[0],dy=13+s[1]
   if(go(u,roomPoint(dx,dy),dt)){Object.assign(e,{dx,dy,state:'stored',storedAt:A.time});b.stage='center'}
  }else if(b.stage==='center'){
   if(go(u,A.map[room],dt)){u.node=room;b.path=Q.route(A.map,room,b.origin)||[];b.stage='return'}
@@ -461,7 +507,7 @@ function paintEgg(g,x,y){g.fillStyle='black';disk(g,x,y,3,2);g.fillStyle='white'
 const queenCanvas=document.createElement('canvas');queenCanvas.width=66;queenCanvas.height=36
 const queenCtx=queenCanvas.getContext('2d')
 function paintQueen(){
- const q=A.queen,[x,y]=xy(q),surface=8*Math.max(0,1-q.y*(H-Y)/10)
+ const q=A.queen,[x,y]=xy(q),surface=(8+moundAt(mound(),x))*Math.max(0,1-q.y*(H-Y)/10)
  for(const e of A.eggs)if(e.state!=='carried'&&q.room!==null){
   const p=roomPoint(e.dx,e.dy),[ex,ey]=xy(p),stage=e.state==='stored'?P.broodStage(A.time-e.storedAt):'egg';
   if(stage==='egg')paintEgg(ctx,ex,ey);
@@ -498,10 +544,12 @@ function frame(t){
  if(!paused&&!dlg.open&&!document.hidden){const steps=Math.ceil(dt/.05);for(let i=0;i<steps;i++)stepColony(dt/steps)}
  ctx.setTransform(1,0,0,1,0,0);renderGround();ctx.drawImage(bg,0,0);transform(ctx);drawRooms()
  if(A.rain){ctx.fillStyle='black';const m=P.MAP,mw=m.right-m.left,sky=Y-m.top;for(let i=0;i<mw/6;i++){const x=m.left+(i*67)%mw,y=m.top+(i*39+A.time*95)%sky;line(ctx,x,y,x-1,y+3)}}
- for(let i=0;i<A.food;i++){ctx.fillStyle='black';disk(ctx,W*A.roots[i%A.roots.length]+(i%5-2)*4,Y-5-Math.floor(i/5)*3,2,1)}
+ const mnd=mound()
+ for(let i=0;i<A.food;i++){const [dx,dy,h]=heapSpot(i,12,3,2.2,1),X=mnd.x+mnd.w+20+dx;grain(ctx,X,Y-moundAt(mnd,X)-2+dy,h&4)}   // the seed heap beside the mound
+ ctx.fillStyle='black'
  for(let u of A.ants){let [x,y]=xy(u),q=u.job?.type==='dig'&&!u.job.path.length&&A.time%4<1.35?Math.sin(A.time*13)*.65:0
  const lane=u.job?.path?.length&&u.y>.004?1.9:0, px=x+Math.cos(u.angle)*q-Math.sin(u.angle)*lane;
- const py=y-8*Math.max(0,1-u.y*(H-Y)/10)+q+Math.cos(u.angle)*lane
+ const py=y-(8+moundAt(mnd,x))*Math.max(0,1-u.y*(H-Y)/10)+q+Math.cos(u.angle)*lane
  insect(ctx,px,py,u.angle,u.step,A.time,!u.brood&&u.job?.type==='haul')
  if(u.brood?.stage==='carry')paintEgg(ctx,px+Math.cos(u.angle)*8*ANT,py+Math.sin(u.angle)*8*ANT)
  if(['returnseed','cache'].includes(u.job?.type)){ctx.fillStyle='black';disk(ctx,px+Math.cos(u.angle)*8*ANT,py+Math.sin(u.angle)*8*ANT,2,1)}}

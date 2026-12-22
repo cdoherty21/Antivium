@@ -40,6 +40,13 @@ first tunnel without crowding and keep visible motion on both faces. Brood is sp
 display: an egg becomes a new worker in **8 days** (2 egg, 3 larva, 3 pupa), so the crew grows
 from 6 to about 14 by day 8 and about 30 by day 30.
 
+### The first day
+
+The six ants start spread out along the surface and pace it while they take turns digging. As the
+tunnels grow, more of them fit below, and after about half a day they all work in the nest
+together. The soil they carry up builds a **dome over the entrance** that grows with the nest and
+stops at a set size around day 23. Seeds and eggs settle in loose heaps.
+
 ### One fixed view of the whole farm
 
 The screen always shows the **entire farm at one zoom**; it never zooms out. The tunnels can

@@ -71,6 +71,21 @@ int farm_route(const farm_t *A, int from, int to, path_t *out) {
 
 /* ------------------------------------------------------------------ view bookkeeping (index.html measure/cut/unlockFor) */
 void farm_reindex(farm_t *A) { A->ground_rev++; }
+/* The mound's half width (index.html mound): it grows with the soil dug out, up to FARM_MOUND_W. */
+double farm_mound_w(const farm_t *A) {
+    double s = 0; for (int i = 0; i < A->nnodes; i++) { double r = A->map[i].r ? A->map[i].r : 7; s += r * r; }
+    double w = sqrt(s * FARM_MOUND_K); return w < FARM_MOUND_W ? w : FARM_MOUND_W;
+}
+/* A loose heap (index.html heapSpot): item i of a pile whose bottom row holds `base`. Rows narrow upward
+   and every item is nudged a little, so seeds, eggs and soil settle naturally instead of in a grid. */
+uint32_t farm_heap_spot(int i, int base, double sx, double sy, int salt, double out[2]) {
+    int row = 0, w = base;
+    while (i >= w) { i -= w; row++; w = w > 1 ? w - 1 : 1; }
+    uint32_t h = (uint32_t)(i * 7 + row * 13 + salt) * 2654435761u;
+    out[0] = (i - (w - 1) / 2.0) * sx + ((int)(h % 7) - 3) * .4 + ((row * 29 + salt) % 5 - 2) * .5;
+    out[1] = -row * sy + ((int)((h >> 3) % 5) - 2) * .35;
+    return h;
+}
 static void cut(farm_t *A, int idx) { (void)idx; A->ground_rev++; }
 
 /* ------------------------------------------------------------------ colony.js: excavation plans */
@@ -330,9 +345,9 @@ void farm_new(farm_t *A, int workers, farm_random_fn rnd, void *ctx) {
     A->roots[0] = RAND_IN(.47, .53);
     if (workers > MAX_ANTS) workers = MAX_ANTS;
     for (int i = 0; i < workers; i++) {
-        int sign = i >= 1 ? 1 : -1;
+        int sign = i % 2 ? 1 : -1;      /* spread along the surface on both sides of the entrance */
         ant_t *u = &A->ants[A->nants++];
-        u->x = clampd(A->roots[0] + sign * RAND_IN(.035, .13), .035, .965); u->y = 0;
+        u->x = clampd(A->roots[0] + sign * (.06 + .11 * (i / 2 % 4) + RAND_IN(0, .05)), .035, .965); u->y = 0;
         u->root = 0; u->angle = sign == 1 ? PI : 0; u->state = A_ARRIVE; u->step = RAND_IN(0, 6); u->v = RAND_IN(23, 35);
         u->node = -1; u->wait = 0; u->heading = PI / 2 + RAND_IN(-.6, .6); u->steps = 0; u->worker = -1;
     }
@@ -453,7 +468,8 @@ static void tick_brood(farm_t *A, ant_t *u, double dt) {
         if (e) { room_point(A, e->dx, e->dy, &x, &y); if (go(u, x, y, dt)) { e->state = E_CARRIED; b->stage = B_CARRY; } }
     } else if (b->stage == B_CARRY) {
         int n = 0; for (int k = 0; k < A->neggs; k++) n += A->eggs[k].state == E_STORED;
-        double dx = 4 + (n % 3) * 4, dy = 10 + (n / 3) * 3;
+        double s[2]; farm_heap_spot(n, 4, 4.2, 3.4, 7, s);     /* a loose heap on the nursery floor */
+        double dx = 6 + s[0], dy = 13 + s[1];
         room_point(A, dx, dy, &x, &y);
         if (go(u, x, y, dt)) { if (e) { e->dx = dx; e->dy = dy; e->state = E_STORED; e->stored_at = A->time; } b->stage = B_CENTER; }
     } else if (b->stage == B_CENTER) {
@@ -461,9 +477,31 @@ static void tick_brood(farm_t *A, ant_t *u, double dt) {
     } else { u->node = b->origin; b->stage = B_NONE; }
 }
 
+/* Until the tunnels have room for everyone, workers take turns (index.html roomBelow / below / patrol):
+   two fit below at first (one digs while the other carries), then one more for every three segments
+   dug. The rest pace the surface nearby. */
+static int room_below(const farm_t *A) { return 2 + (A->nnodes - 1) / 3; }
+static int below(const farm_t *A, const ant_t *u) {
+    int n = 0;
+    for (int k = 0; k < A->nants; k++) {
+        const ant_t *a = &A->ants[k]; if (a == u) continue;
+        if (a->y > 0 || (a->job.type != J_NONE && a->job.type != J_PATROL && (a->job.type == J_DIG || a->job.path.n - a->job.path.head > 0))) n++;
+    }
+    return n;
+}
+static void patrol(farm_t *A, ant_t *u) {
+    double side = work_random(A) < .5 ? -1 : 1, d = work_range(A, 40, 330);
+    memset(&u->job, 0, sizeof u->job);
+    u->job.type = J_PATROL; u->job.slot = u->job.parent = u->job.spoil = u->job.to = -1;
+    u->job.x = clampd(A->roots[0] * FARM_W + side * d, FARM_MAP_LEFT + 30, FARM_MAP_RIGHT - 30) / FARM_W;
+    u->job.wait = work_range(A, 2, 8);
+}
+static bool crowded(const farm_t *A) { return A->nants > room_below(A); }
 static void assign(farm_t *A, ant_t *u) {
     plan_t *c = &A->colony;
     offer_brood(A, u); if (u->brood.stage != B_NONE) return;
+    bool pace = u->node == c->root && u->y == 0 && crowded(A);
+    if (pace && below(A, u) >= room_below(A)) { patrol(A, u); return; }
     spoil_t *back = 0; for (int k = 0; k < c->nspoil; k++) if (c->spoil[k].worker < 0) { back = &c->spoil[k]; break; }
 #define HAUL() (back && send_to(A, u, back->node, J_COLLECT) ? (u->job.spoil = back->node, back->worker = u->worker, true) : false)
     if ((A->nants == 1 || u->worker % 3 == 0 || c->nspoil > 7) && HAUL()) return;
@@ -478,6 +516,7 @@ static void assign(farm_t *A, ant_t *u) {
     }
     if (HAUL() || seek_food(A, u)) return;
 #undef HAUL
+    if (pace) { patrol(A, u); return; }
     /* While digging they stay near the newest rooms; in a finished nest they roam all of it. */
     int nb = c->njobs ? (c->nrooms < 5 ? c->nrooms : 5) : c->nrooms;
     if (nb && work_random(A) < .24) {
@@ -498,6 +537,7 @@ static void tick(farm_t *A, ant_t *u, double dt) {
         return;
     }
     plan_t *c = &A->colony;
+    if (u->state == A_ARRIVE && u->y == 0 && crowded(A)) { u->state = A_READY; u->node = c->root; patrol(A, u); return; }
     if (u->state == A_ARRIVE) { if (go_node(A, u, c->root, dt)) { u->node = c->root; u->state = A_READY; } return; }
     if (u->job.type == J_NONE) {
         static path_t p;
@@ -508,6 +548,11 @@ static void tick(farm_t *A, ant_t *u, double dt) {
     }
     ajob_t *j = &u->job;
     if (j->type == J_RELOCATE) { if (go(u, u->x, 0, dt)) { u->state = A_ARRIVE; j->type = J_NONE; } return; }
+    if (j->type == J_PATROL) {      /* walk out along the surface, pause, then come back for a turn */
+        if (j->wait > 0) { if (go(u, j->x, 0, dt)) j->wait -= dt; return; }
+        if (go_node(A, u, c->root, dt)) { u->node = c->root; j->type = J_NONE; }
+        return;
+    }
     if (j->type == J_PICKSEED) {
         if (go(u, j->x, 0, dt)) { if (A->food > 0) { A->food--; j->type = J_RETURNSEED; } else j->type = J_NONE; }
         return;
@@ -542,13 +587,16 @@ static void tick(farm_t *A, ant_t *u, double dt) {
             if (A->npiles < MAX_PILES) A->piles[A->npiles++] = x;
         } else if (j->to >= 0) { node_t *d = &A->map[j->to]; d->deposits = d->deposits + 1 > 12 ? 12 : d->deposits + 1; }
         A->ground_rev++;
-        if (j->rest) { memset(j, 0, sizeof *j); j->type = J_REST; j->wait = work_range(A, 2, 9); j->slot = j->parent = j->spoil = j->to = -1; }
+        /* A digger back on the surface hands its turn to a waiting worker while the tunnels are small. */
+        if (j->rest && j->to == c->root && crowded(A)) patrol(A, u);
+        else if (j->rest) { memset(j, 0, sizeof *j); j->type = J_REST; j->wait = work_range(A, 2, 9); j->slot = j->parent = j->spoil = j->to = -1; }
         else j->type = J_NONE;
     } else if (j->type == J_SEED) {
         if (A->food > 0) {
             int to = j->to >= 0 ? j->to : (c->npantries ? c->pantries[c->npantries - 1] : -1);
             memset(j, 0, sizeof *j); j->type = J_PICKSEED; j->to = to; j->slot = j->parent = j->spoil = -1;
-            j->x = A->roots[0] + ((A->food - 1) % 5 - 2) * 4 / (double)FARM_W;
+            double d[2]; farm_heap_spot(A->food - 1, 12, 3, 2.2, 1, d);      /* index.html seedX */
+            j->x = (FARM_W * A->roots[0] + farm_mound_w(A) + 20 + d[0]) / FARM_W;
         } else j->type = J_NONE;
     } else if (j->type == J_REST || j->type == J_INSPECT) {
         j->wait -= dt; if (j->wait <= 0) j->type = J_NONE;
@@ -585,7 +633,9 @@ static void tick_queen(farm_t *A, double dt) {
         }
     }
     if (q->state == Q_ENTRANCE) {
-        if (queen_go(q, A->roots[0], 0, dt) && path_len(&q->route)) { q->node = path_shift(&q->route); q->state = Q_TRAVEL; }
+        /* Until her nursery is dug she strolls to one side, leaving the entrance to the diggers. */
+        double x = A->roots[0] + (path_len(&q->route) ? 0 : (A->roots[0] < .5 ? 1 : -1) * ((int)floor(A->time / 40) % 2 ? .17 : .11));
+        if (queen_go(q, x, 0, dt) && path_len(&q->route)) { q->node = path_shift(&q->route); q->state = Q_TRAVEL; }
     } else if (q->state == Q_TRAVEL) {
         if (path_len(&q->route)) { const node_t *n = &A->map[path_first(&q->route)]; if (queen_go(q, n->x, n->y, dt)) q->node = path_shift(&q->route); }
         if (!path_len(&q->route)) { q->state = Q_ORIENT; q->wait = 90; }
@@ -599,8 +649,10 @@ static void tick_queen(farm_t *A, double dt) {
         if (q->wait <= 0 && A->neggs < MAX_EGGS && !busy) { q->state = Q_LAY; q->lay_time = 0; }
     } else if (q->state == Q_LAY) {
         double before = q->lay_time; q->lay_time = before + dt;
-        if (before < Q_DROP && q->lay_time >= Q_DROP && A->neggs < MAX_EGGS)
-            A->eggs[A->neggs++] = (egg_t){++A->next_egg_id, E_FRESH, -15, 5, 0};
+        if (before < Q_DROP && q->lay_time >= Q_DROP && A->neggs < MAX_EGGS) {
+            int id = ++A->next_egg_id;      /* fresh eggs cluster beside the queen */
+            A->eggs[A->neggs++] = (egg_t){id, E_FRESH, -15 + (id % 3 - 1) * 3, 5 + (id % 2) * 2, 0};
+        }
         if (q->lay_time >= Q_LAYS - 1e-9) { q->state = Q_REST; q->wait = Q_RESTS; q->lay_time = 0; }
         if (q->state == Q_REST) q->wait = EGG_REST;
     }

@@ -35,7 +35,7 @@
 #define MAX_PILES 100
 
 enum { K_NONE = 0, K_TUNNEL, K_ENTRANCE, K_NURSERY, K_PANTRY, K_SPOIL, K_REST, K_SHAFT };
-enum { J_NONE = 0, J_JOIN, J_RELOCATE, J_DIG, J_COLLECT, J_HAUL, J_SEED, J_PICKSEED, J_RETURNSEED, J_CACHE, J_REST, J_INSPECT };
+enum { J_NONE = 0, J_JOIN, J_RELOCATE, J_DIG, J_COLLECT, J_HAUL, J_SEED, J_PICKSEED, J_RETURNSEED, J_CACHE, J_REST, J_INSPECT, J_PATROL };
 enum { A_ARRIVE = 0, A_READY };
 enum { B_NONE = 0, B_APPROACH, B_CARRY, B_CENTER, B_RETURN };
 enum { Q_ENTRANCE = 0, Q_TRAVEL, Q_ORIENT, Q_REST, Q_LAY };
@@ -122,6 +122,10 @@ typedef double (*farm_random_fn)(void *ctx);
 void farm_new(farm_t *A, int workers, farm_random_fn rnd, void *ctx);
 void farm_step(farm_t *A, double dt);         /* one simulation step; call with dt <= 0.05 */
 void farm_advance(farm_t *A, double seconds); /* split into <= 0.05 s steps like the web app */
+#define FARM_MOUND_W 46      /* the mound stops growing at this half width (world units) */
+#define FARM_MOUND_K .05
+double farm_mound_w(const farm_t *A);
+uint32_t farm_heap_spot(int i, int base, double sx, double sy, int salt, double out[2]);
 void farm_reindex(farm_t *A);                 /* after loading: redraw the ground */
 const char *farm_brood_stage(double age);     /* "egg" | "larva" | "pupa" | "adult" */
 int farm_route(const farm_t *A, int from, int to, path_t *out);   /* 1: found */

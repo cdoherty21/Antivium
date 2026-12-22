@@ -13,6 +13,12 @@ The farm is a fixed map (808 × 473 world units, the device's 606 × 355 view at
 - [Pielström & Roces, sequential soil transport](https://pmc.ncbi.nlm.nih.gov/articles/PMC3574050/): studied how excavated soil transfer and clustered deposits influenced where leaf-cutting ants dug. ANTIVIUM simplifies this into coordinated hauling and recent activity along a tunnel, not a simulated pheromone field.
 
 
+## The opening, the mound and the heaps
+
+- A new colony starts spread out along the surface. Two workers fit below at first (one digs while the other carries), then one more for every three segments dug. The rest pace the surface and come back for a turn, and a digger that has carried its load up hands its turn on. A colony of six all works below after roughly half a day. The queen strolls to one side until her nursery is dug.
+- The mound over the entrance is a dome whose size follows the soil dug out. It stops growing at 92 units wide and about 17 high, around day 23, so it never dominates the view. Real spoil would make a far larger pile; this is a display choice.
+- Seeds, brood and soil settle in loose, uneven heaps. Foragers collect from the seed heap beside the mound.
+
 ## The slow-burn clock
 
 - The clock advances while the colony is open and running. A hidden, paused, or closed tab does not simulate unseen time. No fast-forward control is exposed.

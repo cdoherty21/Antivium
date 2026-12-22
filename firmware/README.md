@@ -49,16 +49,19 @@ flash's rated endurance.
 ## Build and test on a PC
 
 ```bash
-make -C firmware/host test        # 24 checks: buttons, logo, mirroring, autosave, power cut, reset, save format, fixed map
+make -C firmware/host test        # 26 checks: buttons, logo, mirroring, autosave, power cut, reset, save format, fixed map, opening
 make -C firmware/host             # also builds simdump
 firmware/host/antivium-host frames 7 1,6,24 /tmp/out   # PPM frames of seed 7 at 1, 6 and 24 h
 firmware/host/antivium-host bench                      # draw and step timings
 ```
 
-**Bit-exactness check:** `simdump SEED HOURS` prints the farm as JSON. A Node script running the
-web app's own code prints the same JSON. Seeds 7, 42 and 1234 were compared at 0.1 h to 7 days and
-matched exactly. After the fixed-map change, seeds 7 and 42 were compared again at 1 h to 14
-days and matched exactly (for example, seed 7 has 176 nodes at 168 h and 326 at 336 h). The C renderer was compared with
+**Parity check:** `simdump SEED HOURS` prints the farm as JSON. A Node script running the web app's
+own code prints the same JSON. Both make the same decisions from the same random numbers; seeds 7
+and 42 match on every printed value through the first 24 h. They are not bit-identical forever: the
+browser's and the C library's `hypot`, `sin`, `cos` and `atan2` differ in the last bits, so after
+some days an ant can arrive one time step apart and the two farms then drift (in one 14-day run,
+from about hour 204). That does not affect the device, which only ever continues its own save.
+The C renderer was compared with
 web screenshots at 1 h to 10 days and matches apart from anti-aliased edges.
 
 ## Build and flash for the device
@@ -98,7 +101,7 @@ These have been compiled but **not yet run on real hardware**. Check them on the
 5. Chip revision: the Stamp-P4 is early (v1.x) silicon, which ESP-IDF 5.4 targets by default. On
    ESP-IDF 5.5 or later also set `CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y`.
 
-The simulation uses doubles to match the web app exactly. The P4's FPU is single-precision, so
+The simulation uses doubles to match the web app. The P4's FPU is single-precision, so
 those run in software. On a PC a 40-day farm takes 5 ms for a full ground redraw and about 1 ms per
 frame. The ground is cached and only redrawn when the nest changes. `render.c` is built with
 `-fsingle-precision-constant` so drawing stays in hardware floats.
