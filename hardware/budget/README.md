@@ -62,8 +62,11 @@ evenly instead of a few long runs. It takes about four weeks:
 
 When there is no room left, the ants stop digging and look again every hour. They keep hauling,
 foraging, tending brood and roaming the whole nest, and the colony keeps growing toward the
-display cap of 80. Workers are drawn 1.5× life size so they read clearly with the whole farm on
-screen. See [`media/antivium-30-day-timelapse.mp4`](../../media/antivium-30-day-timelapse.mp4).
+display cap of 80. The queen is drawn over twice a worker's length, with a banded
+abdomen, so she is easy to find. A day counter stays in the top right. Both panels are fed the same
+picture, so on the rear face it reads backwards, like writing on the front of the glass.
+
+Five-second midday clips: [day 1](../../media/antivium-day-01.mp4), [day 5](../../media/antivium-day-05.mp4), [day 15](../../media/antivium-day-15.mp4) and [day 30](../../media/antivium-day-30.mp4).
 
 ## Cost (one prototype, USD)
 

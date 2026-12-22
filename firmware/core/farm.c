@@ -188,7 +188,7 @@ static void grow(farm_t *A, int food) {
         if (needs_brood) kind = K_NURSERY; else if (needs_food) kind = K_PANTRY;
         else if (needs_dump && RAND() < .65) kind = K_SPOIL;
         else if (RAND() < .45) kind = K_SHAFT; else if (RAND() < .55) kind = K_REST; else if (RAND() < .5) kind = K_PANTRY; else kind = K_SPOIL;
-        double r = kind == K_NURSERY ? RANGE(22, 28) : kind == K_SHAFT ? RANGE(7, 9) : RANGE(12, 22);
+        double r = kind == K_NURSERY ? RANGE(30, 34) : kind == K_SHAFT ? RANGE(7, 9) : RANGE(12, 22);
         int side = RAND() < .5 + left_weight * .5 ? -1 : 1;
         double sideways = side == 1 ? RANGE(-.43, .64) : RANGE(2.5, 3.57);
         double a;
@@ -218,7 +218,7 @@ static void grow(farm_t *A, int food) {
         int ti = 0;
         for (int k = 1; k < c->nfrontier; k++) if (!(map[c->frontier[ti].id].y >= map[c->frontier[k].id].y)) ti = k;
         double x, y; point(&map[c->frontier[ti].id], &x, &y);
-        double r = needs_brood ? 23 : 8, X = x + RANGE(-11, 11);
+        double r = needs_brood ? 30 : 8, X = x + RANGE(-11, 11);
         double pts[2][2] = {{x, y + 34}, {X, y + 68}};
         if (in_map(X, y + 68, r) && clear_ray(A, c->frontier[ti].id, pts, 2, r)) {
             best.ok = true; best.t = ti; best.id = c->frontier[ti].id; memcpy(best.pts, pts, sizeof pts);
@@ -331,6 +331,7 @@ static void plan_advance(farm_t *A, int food) {
 }
 
 /* ------------------------------------------------------------------ queen.js */
+int farm_day(const farm_t *A) { return (int)floor(A->time / 86400) + 1; }
 double farm_queen_pose(const queen_t *q) {
     double t = q->lay_time;
     return q->state == Q_LAY ? jround(4 * mind(1, mind(t / .7, maxd(0, (Q_LAYS - t) / .85)))) : 0;
@@ -468,8 +469,8 @@ static void tick_brood(farm_t *A, ant_t *u, double dt) {
         if (e) { room_point(A, e->dx, e->dy, &x, &y); if (go(u, x, y, dt)) { e->state = E_CARRIED; b->stage = B_CARRY; } }
     } else if (b->stage == B_CARRY) {
         int n = 0; for (int k = 0; k < A->neggs; k++) n += A->eggs[k].state == E_STORED;
-        double s[2]; farm_heap_spot(n, 4, 4.2, 3.4, 7, s);     /* a loose heap on the nursery floor */
-        double dx = 6 + s[0], dy = 13 + s[1];
+        double s[2]; farm_heap_spot(n, 5, 4.2, 3.4, 7, s);     /* a loose heap on the nursery floor */
+        double dx = 14 + s[0], dy = 17 + s[1];
         room_point(A, dx, dy, &x, &y);
         if (go(u, x, y, dt)) { if (e) { e->dx = dx; e->dy = dy; e->state = E_STORED; e->stored_at = A->time; } b->stage = B_CENTER; }
     } else if (b->stage == B_CENTER) {
@@ -610,6 +611,7 @@ static void tick(farm_t *A, ant_t *u, double dt) {
 static bool queen_go(queen_t *q, double px, double py, double dt) {
     double dx = (px - q->x) * FARM_W, dy = (py - q->y) * FARM_DEEP, dist = hypot(dx, dy);
     if (dist < .55) { q->x = px; q->y = py; return true; }
+    if (q->y == 0 && py == 0) q->angle = dx < 0 ? PI : 0;       /* level on the surface */
     double angle = atan2(dy, dx), diff = atan2(sin(angle - q->angle), cos(angle - q->angle));
     q->angle += clampd(diff, -Q_TURN * dt, Q_TURN * dt);
     if (fabs(diff) > .66) return false;
@@ -629,7 +631,7 @@ static void tick_queen(farm_t *A, double dt) {
             q->room = i; q->route.v[0] = (int16_t)root;
             memcpy(&q->route.v[1], &path.v[path.head], (size_t)path_len(&path) * sizeof(int16_t));
             q->route.n = (int16_t)(1 + path_len(&path)); q->route.head = 0;
-            p->r = p->r > 22 ? p->r : 22; cut(A, i); break;
+            p->r = p->r > 30 ? p->r : 30; cut(A, i); break;
         }
     }
     if (q->state == Q_ENTRANCE) {
@@ -651,7 +653,7 @@ static void tick_queen(farm_t *A, double dt) {
         double before = q->lay_time; q->lay_time = before + dt;
         if (before < Q_DROP && q->lay_time >= Q_DROP && A->neggs < MAX_EGGS) {
             int id = ++A->next_egg_id;      /* fresh eggs cluster beside the queen */
-            A->eggs[A->neggs++] = (egg_t){id, E_FRESH, -15 + (id % 3 - 1) * 3, 5 + (id % 2) * 2, 0};
+            A->eggs[A->neggs++] = (egg_t){id, E_FRESH, -24 + (id % 3 - 1) * 3, 11 + (id % 2) * 2, 0};
         }
         if (q->lay_time >= Q_LAYS - 1e-9) { q->state = Q_REST; q->wait = Q_RESTS; q->lay_time = 0; }
         if (q->state == Q_REST) q->wait = EGG_REST;

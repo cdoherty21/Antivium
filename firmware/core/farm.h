@@ -124,6 +124,7 @@ void farm_step(farm_t *A, double dt);         /* one simulation step; call with 
 void farm_advance(farm_t *A, double seconds); /* split into <= 0.05 s steps like the web app */
 #define FARM_MOUND_W 46      /* the mound stops growing at this half width (world units) */
 #define FARM_MOUND_K .05
+int farm_day(const farm_t *A);                 /* 1 on the first day */
 double farm_mound_w(const farm_t *A);
 uint32_t farm_heap_spot(int i, int base, double sx, double sy, int salt, double out[2]);
 void farm_reindex(farm_t *A);                 /* after loading: redraw the ground */

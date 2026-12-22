@@ -132,6 +132,10 @@ static int test(void) {
     { view_t v; view_init(&v, FRAME, GROUND); cam_t home = v.cam; view_update_camera(&v, &FARM);
       CHECK(!memcmp(&home, &v.cam, sizeof home) && fabs(v.cam.z - FARM_MAP_ZOOM) < 1e-12,
             "the camera never moves: whole map at zoom %.2f", v.cam.z); }
+    farm_advance(&FARM, 1);
+    { view_t v; view_init(&v, FRAME, GROUND); view_update_camera(&v, &FARM); view_draw(&v, &FARM); int black = 0;
+      for (int y = 12; y < 26; y++) for (int x = VIEW_W - 14 - 70; x < VIEW_W - 14; x++) black += FRAME[y * VIEW_W + x] == 0;
+      CHECK(farm_day(&FARM) == 31 && black > 150, "the day counter is in the top right (day %d after 30 full days)", farm_day(&FARM)); }
     printf("opening\n");
     farm_new(&FARM, APP_WORKERS, h_random, &h);
     int l = 0, r = 0, diggers = 0; long bunched = 0, steps = 36000; bool dug[MAX_ANTS] = {0};

@@ -249,3 +249,12 @@ test('heaps have distinct, uneven spots that settle bottom row first',()=>{
  const gaps=new Set(p.slice(1,5).map((q,i)=>(q[0]-p[i][0]).toFixed(2)));assert.ok(gaps.size>1);
  assert.ok(p[13][1]<p[0][1]-4);
 });
+test('the day counter starts at day 1, turns over every 24 hours and has every letter it needs',()=>{
+ const {run}=sim(7,1024,600);
+ assert.equal(run("N=6;create();JSON.stringify([0,43200,86399,86400,29.5*86400].map(t=>{A.time=t;return dayNumber()}))"),'[1,1,1,2,30]');
+ assert.ok(run("[...'DAY0123456789'].every(ch=>GLYPHS[ch]?.length===7)"));
+});
+test('a farm saved before the queen grew gets a chamber she fits in',()=>{
+ const {run}=sim(7,1024,600);
+ assert.ok(run("N=6;create();A.map=[{x:.5,y:0,parent:null,r:7,kind:'entrance'},{x:.5,y:.2,parent:0,r:23,height:16,shape:5,kind:'nursery'}];A.queen.room=1;ensureQueen();A.map[1].r===30&&A.map[1].height===20"));
+});

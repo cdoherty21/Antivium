@@ -1,0 +1,56 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>ANTIVIUM</title>
+<!-- Desktop shortcut. Double-click to open the newest farm from GitHub in your browser. It keeps a copy
+     for when you are offline, and while it is open it checks for a new version every 15 minutes. -->
+<style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:white;color:black;font:bold 14px monospace;text-align:center}</style>
+<p id=status>Opening the farm...</p>
+<script>
+function antivium(running){
+ const REPO='cdoherty21/Antivium',BRANCHES=['claude/modest-edison-fxnafy','main'];   // whichever changed the app last
+ const COPY='antivium-shortcut-copy',RESUME='antivium-shortcut-resume',EVERY=15*60*1000;
+ const get=async(url,type)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
+  try{const r=await fetch(url,{signal:c.signal,cache:'no-cache'});if(!r.ok)throw Error(r.status+' '+url);return await r[type]()}finally{clearTimeout(t)}};
+ async function newest(){
+  const found=(await Promise.all(BRANCHES.map(b=>get('https://api.github.com/repos/'+REPO+'/commits?path=dist&per_page=1&sha='+encodeURIComponent(b),'json').then(l=>l[0],()=>null)))).filter(Boolean);
+  if(!found.length)throw Error('No version found');
+  return found.sort((a,b)=>Date.parse(b.commit.committer.date)-Date.parse(a.commit.committer.date))[0].sha;
+ }
+ // One self-contained page: scripts and artwork are placed inside it, all from the same version.
+ async function build(sha){
+  const base='https://raw.githubusercontent.com/'+REPO+'/'+sha+'/dist/';
+  let html=await get(base+'index.html','text');
+  html=html.replace(/<link rel="manifest"[^>]*>/,'');
+  for(const file of new Set([...html.matchAll(/<script src="\.\/([\w.\/-]+)"><\/script>/g)].map(m=>m[1]))){
+   const code=await get(base+file,'text');html=html.split('<script src="./'+file+'"><\/script>').join('<script>'+code+'<\/script>');
+  }
+  for(const file of new Set([...html.matchAll(/\.\/(brand\/[\w.-]+)/g)].map(m=>m[1]))){
+   const bytes=new Uint8Array(await get(base+file,'arrayBuffer'));let s='';
+   for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));
+   html=html.split('./'+file).join('data:image/'+(file.endsWith('.svg')?'svg+xml':'png')+';base64,'+btoa(s));
+  }
+  return {sha,html};
+ }
+ const saved=()=>{try{return JSON.parse(localStorage.getItem(COPY))}catch{return null}};
+ const keep=page=>{try{localStorage.setItem(COPY,JSON.stringify(page));return true}catch{return false}};
+ async function open(){
+  let page=saved();
+  try{const sha=await newest();if(page?.sha!==sha){page=await build(sha);keep(page)}}
+  catch(e){if(!page){document.getElementById('status').textContent='Could not reach GitHub. Check your internet connection; trying again shortly.';setTimeout(open,30000);return}}
+  document.open();document.write(page.html+'<script>('+antivium+')('+JSON.stringify(page.sha)+')<\/script>');document.close();
+ }
+ // Inside the farm: carry on after an update, then keep watching for the next one.
+ function watch(){
+  if(sessionStorage.getItem(RESUME)){sessionStorage.removeItem(RESUME);document.getElementById('resume').click()}
+  setInterval(async()=>{try{
+   const sha=await newest();if(sha===running)return;
+   if(!keep(await build(sha)))return;
+   if(document.querySelector('dialog[open]'))return;
+   if(typeof store==='function')store();
+   if(document.getElementById('start').hidden)sessionStorage.setItem(RESUME,'1');
+   location.reload();
+  }catch{}},EVERY);
+ }
+ if(running)watch();else open();
+}
+antivium();
+</script></html>

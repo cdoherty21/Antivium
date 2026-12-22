@@ -74,8 +74,8 @@ function line(g,x,y,X,Z,w=1){let n=Math.ceil(Math.hypot(X-x,Z-y))||1;for(let i=0
 function grain(g,x,y,flat){g.fillStyle='black';if(flat){disk(g,x,y,2,1);g.fillStyle='white';g.fillRect(Math.round(x)-1,Math.round(y),3,1)}
  else{disk(g,x,y,1,2);g.fillStyle='white';g.fillRect(Math.round(x),Math.round(y)-1,1,3)}}
 function disk(g,x,y,w,h=w){for(let j=-h;j<=h;j++){let k=Math.round(w*Math.sqrt(1-j*j/(h*h)));g.fillRect(Math.round(x)-k,Math.round(y)+j,k*2+1,1)}}
-// Workers are drawn 1.5x life size so they read clearly with the whole farm on screen.
-const ANT=1.5
+// Worker size: about two fifths of the queen's length.
+const ANT=1
 function insect(g,x,y,a,f,t,load,big=false){
  g.save();g.translate(Math.round(x),Math.round(y));g.rotate(a);if(Math.cos(a)<0)g.scale(1,-1);if(!big)g.scale(ANT,ANT)
  let s=big?3:1
@@ -437,6 +437,8 @@ function drawRooms(){
 }
 const Q=AntQueen, qr=Q.RULES
 function ensureQueen(){
+ const den=A.queen&&A.queen.room!==null&&A.map[A.queen.room];   // farms saved before her chamber grew
+ if(den&&den.r<30){den.r=30;den.height=Math.max(20,den.height||0);den.shape=den.shape||1;dirty=true}
  if(!Array.isArray(A.eggs))A.eggs=[]
  for(const e of A.eggs)if(e.state==='stored'&&!Number.isFinite(e.storedAt))e.storedAt=A.time;
  if(!A.queen)A.queen={x:clamp(A.roots[0]+(A.roots[0]<.5?.085:-.085),.04,.96),y:0,angle:A.roots[0]<.5?Math.PI:0,state:'entrance',route:[],room:null,step:0,node:null,wait:0,layTime:0,walk:false}
@@ -444,6 +446,7 @@ function ensureQueen(){
 function queenGo(q,p,dt){
  const dx=(p.x-q.x)*W,dy=(p.y-q.y)*(H-Y),dist=Math.hypot(dx,dy)
  if(dist<.55){q.x=p.x;q.y=p.y;return true}
+ if(q.y===0&&p.y===0)q.angle=dx<0?Math.PI:0   // level on the surface
  const angle=Math.atan2(dy,dx),diff=Math.atan2(Math.sin(angle-q.angle),Math.cos(angle-q.angle))
  q.angle+=clamp(diff,-qr.turn*dt,qr.turn*dt)
  if(Math.abs(diff)>.66)return false
@@ -459,7 +462,7 @@ function tickQueen(dt){
    if(p.kind!=='nursery')continue
    const path=Q.route(A.map,root,i)
    if(path===null)continue
-   q.room=i;q.route=[root,...path];p.r=Math.max(22,p.r||0);cut(p);break
+   q.room=i;q.route=[root,...path];p.r=Math.max(30,p.r||0);cut(p);break
   }
  }
  if(q.state==='entrance'){
@@ -477,7 +480,7 @@ function tickQueen(dt){
   q.wait-=dt
   if(q.wait<=0&&A.eggs.length<qr.maxEggs&&!A.eggs.some(e=>e.state==='fresh'||e.state==='carried')){q.state='lay';q.layTime=0}
  }else if(q.state==='lay'){
-  Q.advanceLay(q,dt,()=>A.eggs.push({id:(A.nextEggId=(A.nextEggId||0)+1),state:'fresh',dx:-15+(A.nextEggId%3-1)*3,dy:5+(A.nextEggId%2)*2}))
+  Q.advanceLay(q,dt,()=>A.eggs.push({id:(A.nextEggId=(A.nextEggId||0)+1),state:'fresh',dx:-24+(A.nextEggId%3-1)*3,dy:11+(A.nextEggId%2)*2}))
   if(q.state==='rest')q.wait=CLOCK.eggRest
  }
 }
@@ -497,27 +500,39 @@ function tickBrood(u,dt){
  if(b.stage==='approach'){
   if(e&&go(u,roomPoint(e.dx,e.dy),dt)){e.state='carried';b.stage='carry'}
  }else if(b.stage==='carry'){
-  const n=A.eggs.filter(x=>x.state==='stored').length, s=heapSpot(n,4,4.2,3.4,7), dx=6+s[0],dy=13+s[1]
+  const n=A.eggs.filter(x=>x.state==='stored').length, s=heapSpot(n,5,4.2,3.4,7), dx=14+s[0],dy=17+s[1]
   if(go(u,roomPoint(dx,dy),dt)){Object.assign(e,{dx,dy,state:'stored',storedAt:A.time});b.stage='center'}
  }else if(b.stage==='center'){
   if(go(u,A.map[room],dt)){u.node=room;b.path=Q.route(A.map,room,b.origin)||[];b.stage='return'}
  }else{u.node=b.origin;delete u.brood}
 }
 function paintEgg(g,x,y){g.fillStyle='black';disk(g,x,y,3,2);g.fillStyle='white';disk(g,x,y,2,1)}
-const queenCanvas=document.createElement('canvas');queenCanvas.width=66;queenCanvas.height=36
+const queenCanvas=document.createElement('canvas');queenCanvas.width=48;queenCanvas.height=30   // 1 pixel = 4/3 world units: 1 screen pixel in the whole-farm view
 const queenCtx=queenCanvas.getContext('2d')
+// The day counter, always in the top right: day 1 is the colony's first 24 hours. Drawn in 5x7 pixel
+// letters at twice screen size, on white so it stays readable over soil when you look closer.
+const GLYPHS={D:[30,17,17,17,17,17,30],A:[14,17,17,31,17,17,17],Y:[17,17,10,4,4,4,4],0:[14,17,19,21,25,17,14],1:[4,12,4,4,4,4,14],2:[14,17,1,2,4,8,31],3:[14,17,1,6,1,17,14],4:[2,6,10,18,31,2,2],5:[31,16,30,1,1,17,14],6:[6,8,16,30,17,17,14],7:[31,1,2,4,8,8,8],8:[14,17,17,14,17,17,14],9:[14,17,17,15,1,2,12]}
+function dayNumber(){return Math.floor(A.time/CLOCK.day)+1}
+let dayRight=null
+function paintDay(){
+ const text='DAY '+dayNumber(),button=APPLIANCE?null:$('menu').getBoundingClientRect?.();
+ if(button?.width)dayRight=Math.round(button.left*VW/innerWidth)-10   // stays put when the controls are hidden
+ const width=text.length*12-2,x0=(dayRight??VW-14)-width,y0=12
+ ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='white';ctx.fillRect(x0-4,y0-4,width+8,22);ctx.fillStyle='black'
+ for(let i=0;i<text.length;i++)(GLYPHS[text[i]]||[]).forEach((row,j)=>{for(let k=0;k<5;k++)if(row>>(4-k)&1)ctx.fillRect(x0+i*12+k*2,y0+j*2,2,2)})
+}
 function paintQueen(){
- const q=A.queen,[x,y]=xy(q),surface=(8+moundAt(mound(),x))*Math.max(0,1-q.y*(H-Y)/10)
+ const q=A.queen,[x,y]=xy(q),surface=(12+moundAt(mound(),x))*Math.max(0,1-q.y*(H-Y)/10)
  for(const e of A.eggs)if(e.state!=='carried'&&q.room!==null){
   const p=roomPoint(e.dx,e.dy),[ex,ey]=xy(p),stage=e.state==='stored'?P.broodStage(A.time-e.storedAt):'egg';
   if(stage==='egg')paintEgg(ctx,ex,ey);
   else {ctx.fillStyle='black';disk(ctx,ex,ey,stage==='larva'?4:5,2);ctx.fillStyle='white';dot(ctx,ex-1,ey,1);}
  }
- queenCtx.clearRect(0,0,66,36)
- Q.paint(queenCtx,33,19,{step:q.step,time:A.time,walking:q.walk,lower:Q.pose(q)})
- const traveling=q.state==='entrance'||q.state==='travel', w=traveling?32:38, h=traveling?18:21
- ctx.save();ctx.translate(Math.round(x),Math.round(y-surface));ctx.rotate(q.angle);if(Math.cos(q.angle)<0)ctx.scale(1,-1)
- ctx.imageSmoothingEnabled=false;ctx.drawImage(queenCanvas,-Math.round(33*w/66),-Math.round(19*h/36),w,h);ctx.restore()
+ queenCtx.clearRect(0,0,48,30)
+ Q.paint(queenCtx,24,15,{step:q.step,time:A.time,walking:q.walk,lower:Q.pose(q)})
+ // Whole screen pixels, so the sprite's fine lines never drop out.
+ ctx.save();ctx.setTransform(cam.z,0,0,cam.z,Math.round(VW/2+(x-cam.x)*cam.z),Math.round(VH/2+(y-surface-cam.y)*cam.z));ctx.rotate(q.angle);if(Math.cos(q.angle)<0)ctx.scale(1,-1)
+ ctx.imageSmoothingEnabled=false;ctx.drawImage(queenCanvas,-32,-20,64,40);ctx.restore()
 }
 function matureBrood(){
  const q=A.queen;
@@ -549,11 +564,11 @@ function frame(t){
  ctx.fillStyle='black'
  for(let u of A.ants){let [x,y]=xy(u),q=u.job?.type==='dig'&&!u.job.path.length&&A.time%4<1.35?Math.sin(A.time*13)*.65:0
  const lane=u.job?.path?.length&&u.y>.004?1.9:0, px=x+Math.cos(u.angle)*q-Math.sin(u.angle)*lane;
- const py=y-(8+moundAt(mnd,x))*Math.max(0,1-u.y*(H-Y)/10)+q+Math.cos(u.angle)*lane
+ const py=y-(5.5*ANT+moundAt(mnd,x))*Math.max(0,1-u.y*(H-Y)/10)+q+Math.cos(u.angle)*lane
  insect(ctx,px,py,u.angle,u.step,A.time,!u.brood&&u.job?.type==='haul')
  if(u.brood?.stage==='carry')paintEgg(ctx,px+Math.cos(u.angle)*8*ANT,py+Math.sin(u.angle)*8*ANT)
  if(['returnseed','cache'].includes(u.job?.type)){ctx.fillStyle='black';disk(ctx,px+Math.cos(u.angle)*8*ANT,py+Math.sin(u.angle)*8*ANT,2,1)}}
- paintQueen()
+ paintQueen();paintDay()
  let text=A.ants.length+'W · 1Q · '+A.eggs.length+'B · '+(A.colony?.rooms.length||0)+'R'
  if($('read').textContent!==text)$('read').textContent=text
  }

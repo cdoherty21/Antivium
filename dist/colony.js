@@ -99,7 +99,7 @@
    const [x,y]=point(map[t.id]);
    const kind=needsBrood?'nursery':needsFood?'pantry':needsDump&&rand()<.65?'spoil':
       rand()<.45?'shaft':rand()<.55?'rest':rand()<.5?'pantry':'spoil';
-   const r=kind==='nursery'?range(22,28):kind==='shaft'?range(7,9):range(12,22);
+   const r=kind==='nursery'?range(30,34):kind==='shaft'?range(7,9):range(12,22);
    const side=rand()<.5+leftWeight*.5?-1:1;
    const sideways=side===1?range(-.43,.64):range(2.5,3.57);
    const a=aim!==null?aim+range(-.35,.35):t.id===c.root?range(.64,2.52):
@@ -125,7 +125,7 @@
    // The lowest tip may have untouched soil directly below it. A narrow escape
    // shaft exposes a new frontier if all sampled branches were crowded out.
    const t=frontier.reduce((a,b)=>map[a.id].y>=map[b.id].y?a:b);
-   const [x,y]=point(map[t.id]),r=needsBrood?23:8,X=x+range(-11,11);
+   const [x,y]=point(map[t.id]),r=needsBrood?30:8,X=x+range(-11,11);
    const points=[[x,y+34],[X,y+68]];
    if(inMap(X,y+68,r)&&clearRay(map,t.id,points,r))best={t,points,kind:needsBrood?'nursery':'shaft',r,b:Math.PI/2};
   }

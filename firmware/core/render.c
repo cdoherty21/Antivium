@@ -4,6 +4,7 @@
 #include "logo_bitmap.h"
 #include <tgmath.h>   /* type-generic: float maths on the single-precision FPU */
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 #define PI 3.14159265358979323846
@@ -122,8 +123,8 @@ static void disk(real x, real y, real w, real h) {
 }
 
 /* ------------------------------------------------------------------ insects (index.html insect, big = false) */
-/* Workers are drawn 1.5x life size so they read clearly with the whole farm on screen (index.html ANT). */
-#define ANT_SCALE 1.5
+/* Worker size: about two fifths of the queen's length (index.html ANT). */
+#define ANT_SCALE 1.0
 static void insect(real x, real y, real a, real f, real t, bool load) {
     mat_t save = M;
     translate(jround(x), jround(y)); rotate(a); if (cos(a) < 0) scale(1, -1);
@@ -145,11 +146,11 @@ static void insect(real x, real y, real a, real f, real t, bool load) {
 }
 static void paint_egg(real x, real y) { ink = 0; disk(x, y, 3, 2); ink = 255; disk(x, y, 2, 1); }
 
-/* ------------------------------------------------------------------ queen sprite (queen.js paint into a 66x36 canvas) */
-static int8_t qpx[36][66];          /* -1 transparent, 0 black, 1 white */
+/* ------------------------------------------------------------------ queen sprite (queen.js paint into a 48x30 canvas) */
+static int8_t qpx[30][48];          /* -1 transparent, 0 black, 1 white */
 static int8_t qink;
 static void qrect(int x, int y, int w, int h) {
-    for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) { int X = i + 33, Yy = j + 19; if (X >= 0 && X < 66 && Yy >= 0 && Yy < 36) qpx[Yy][X] = qink; }
+    for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) { int X = i + 24, Yy = j + 15; if (X >= 0 && X < 48 && Yy >= 0 && Yy < 30) qpx[Yy][X] = qink; }
 }
 static void qstroke(const int (*pts)[2], int n) {
     for (int i = 1; i < n; i++) {
@@ -165,28 +166,36 @@ static void qstroke(const int (*pts)[2], int n) {
     }
 }
 static void qrows(const int (*data)[3], int n, int dx, int dy) { for (int k = 0; k < n; k++) qrect(data[k][1] + dx, data[k][0] + dy, data[k][2] - data[k][1] + 1, 1); }
-static const int ABDOMEN[][3] = {{-10,-19,-11},{-9,-22,-8},{-8,-24,-6},{-7,-25,-5},{-6,-26,-4},{-5,-26,-3},{-4,-27,-3},{-3,-27,-3},{-2,-27,-3},{-1,-27,-4},{0,-26,-5},{1,-25,-6},{2,-23,-8},{3,-21,-10},{4,-18,-12}};
-static const int CHEST[][3] = {{-9,0,3},{-8,-2,5},{-7,-3,6},{-6,-4,7},{-5,-4,7},{-4,-4,8},{-3,-4,8},{-2,-4,9},{-1,-3,8},{0,-2,7},{1,-1,6},{2,0,4}};
-static const int HEAD[][3] = {{-8,11,14},{-7,10,15},{-6,9,16},{-5,9,17},{-4,9,17},{-3,9,17},{-2,9,16},{-1,10,16},{0,11,14}};
-static const int SHINE[][3] = {{-8,-20,-16},{-7,-23,-21},{-6,-24,-24}};
+static const int ABDOMEN[][3] = {{-6,-14,-8},{-5,-16,-6},{-4,-18,-5},{-3,-19,-4},{-2,-19,-4},{-1,-20,-4},{0,-20,-4},{1,-19,-5},{2,-18,-6},{3,-16,-7},{4,-14,-9}};
+static const int BANDS[][3] = {{-4,-15,-15},{-3,-16,-16},{-2,-16,-16},{-1,-16,-16},{0,-16,-16},{1,-16,-16},{2,-15,-15},{-5,-11,-11},{-4,-11,-11},{-3,-12,-12},{-2,-12,-12},{-1,-12,-12},{0,-12,-12},{1,-12,-12},{2,-11,-11},{3,-11,-11},{-4,-7,-7},{-3,-7,-7},{-2,-8,-8},{-1,-8,-8},{0,-8,-8},{1,-8,-8},{2,-7,-7}};
+static const int CHEST[][3] = {{-4,0,3},{-3,-1,5},{-2,-2,5},{-1,-2,6},{0,-2,5},{1,-1,4}};
+static const int HEAD[][3] = {{-5,9,11},{-4,8,12},{-3,7,13},{-2,7,13},{-1,7,13},{0,8,13},{1,9,12}};
+#define QN(a) (int)(sizeof a / sizeof a[0])
+static void queen_line(const int (*p)[2], int n, int dx, int dy) {
+    int q[5][2]; for (int i = 0; i < n; i++) { q[i][0] = p[i][0] + dx; q[i][1] = p[i][1] + dy; }
+    qstroke((const int (*)[2])q, n);
+}
+static void queen_body(int dx, int dy, real step, int feel, bool walking, int lower) {
+    for (int side = 0; side <= 1; side++) for (int j = 0; j < 3; j++) {
+        int hip = j * 3 - 1 + side; real f = step + ((j + side) % 2) * PI;
+        int sweep = walking ? (int)jround(cos(f) * 2) : 0, lift = walking ? (int)jround(maxd(0, sin(f)) * 2) : 0;
+        int knee = hip + (j - 1) * 3 + side, foot = hip + (j - 1) * 6 + side * 2 + sweep, ground = (side ? 8 : 7) - lift;
+        const int pts[4][2] = {{hip, 0}, {knee, 3 - side}, {foot, ground}, {foot + (j == 0 ? -1 : 1), ground}};
+        queen_line(pts, 4, dx, dy);
+    }
+    qrows(ABDOMEN, QN(ABDOMEN), dx, dy + lower);
+    { const int pts[3][2] = {{-5, lower}, {-3, -1}, {0, -1}}; queen_line(pts, 3, dx, dy); }
+    qrows(CHEST, QN(CHEST), dx, dy); qrows(HEAD, QN(HEAD), dx, dy); qrect(5 + dx, -2 + dy, 3, 2);
+    { const int pts[4][2] = {{11, -5}, {11, -8}, {13, -10 + feel}, {16, -10 + feel}}; queen_line(pts, 4, dx, dy); }
+    { const int pts[4][2] = {{13, -3}, {15, -6}, {18, -6}, {19, -5 - feel}}; queen_line(pts, 4, dx, dy); }
+}
 static void queen_sprite(real step, real time, bool walking, int lower) {
     memset(qpx, -1, sizeof qpx);
-    qink = 0;
-    for (int side = 0; side <= 1; side++) for (int j = 0; j < 3; j++) {
-        int hip = j * 4 - 3 + side; real f = step + ((j + side) % 2) * PI;
-        int sweep = walking ? (int)jround(cos(f) * 2) : 0, lift = walking ? (int)jround(maxd(0, sin(f)) * 3) : 0;
-        int knee = hip + (j - 1) * 4 + side, foot = hip + (j - 1) * 9 + side * 4 + sweep, ground = (side ? 10 : 7) - lift;
-        int pts[4][2] = {{hip, 0}, {knee, 4 - side}, {foot, ground}, {foot + (j == 0 ? -2 : 2), ground}};
-        qstroke(pts, 4);
-    }
-    qrows(ABDOMEN, 15, -2, lower);
-    { int pts[3][2] = {{-8, -2 + lower}, {-2, -2}, {1, -2}}; qstroke(pts, 3); }
-    qrows(CHEST, 12, 0, 0); qrows(HEAD, 9, 0, 0); qrect(6, -4, 5, 2);
     int feel = (int)jround(sin(time * 2.4) * .7);
-    { int pts[5][2] = {{11, -8}, {10, -11}, {10, -14 + feel}, {12, -16 + feel}, {16, -16 + feel}}; qstroke(pts, 5); }
-    { int pts[4][2] = {{16, -5}, {19, -8}, {23, -8}, {25, -7 - feel}}; qstroke(pts, 4); }
-    qink = 1;
-    qrows(SHINE, 3, -2, lower); qrect(1, -7, 2, 1); qrect(14, -5, 1, 1);
+    qink = 1;                           /* a white rim keeps her apart from soil, brood and workers */
+    for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (dx || dy) queen_body(dx, dy, step, feel, walking, lower);
+    qink = 0; queen_body(0, 0, step, feel, walking, lower);
+    qink = 1; qrows(BANDS, QN(BANDS), 0, lower); qrect(10, -3, 1, 1); qrect(1, -3, 2, 1);
 }
 /* drawImage(queenCanvas, dx, dy, w, h) with imageSmoothingEnabled = false, under the current transform */
 static void draw_queen_image(real dx, real dy, real w, real h) {
@@ -198,8 +207,8 @@ static void draw_queen_image(real dx, real dy, real w, real h) {
     for (int y = (int)maxd(0, floor(miny)); y <= (int)mind(G->h - 1, ceil(maxy)); y++)
         for (int x = (int)maxd(0, floor(minx)); x <= (int)mind(G->w - 1, ceil(maxx)); x++) {
             real X = x + .5 - M.e, Yy = y + .5 - M.f, lx = ia * X + ic * Yy, ly = ib * X + id * Yy;
-            int sx = (int)floor((lx - dx) * 66 / w), sy = (int)floor((ly - dy) * 36 / h);
-            if (sx < 0 || sx >= 66 || sy < 0 || sy >= 36 || qpx[sy][sx] < 0) continue;
+            int sx = (int)floor((lx - dx) * 48 / w), sy = (int)floor((ly - dy) * 30 / h);
+            if (sx < 0 || sx >= 48 || sy < 0 || sy >= 30 || qpx[sy][sx] < 0) continue;
             G->px[(size_t)y * G->w + x] = qpx[sy][sx] ? 255 : 0;
         }
 }
@@ -284,6 +293,17 @@ static void render_ground(view_t *v, const farm_t *A) {
 
 /* ------------------------------------------------------------------ the frame (index.html frame, farm branch) */
 static int path_left(const path_t *p) { return p->n - p->head; }
+/* The day counter, always in the top right (index.html paintDay): 5x7 pixel letters at twice view size. */
+static void paint_day(int day) {
+    static const uint8_t GLYPH[13][7] = {{14,17,19,21,25,17,14}, {4,12,4,4,4,4,14}, {14,17,1,2,4,8,31}, {14,17,1,6,1,17,14}, {2,6,10,18,31,2,2}, {31,16,30,1,1,17,14}, {6,8,16,30,17,17,14}, {31,1,2,4,8,8,8}, {14,17,17,14,17,17,14}, {14,17,17,15,1,2,12}, {30,17,17,17,17,17,30}, {14,17,17,31,17,17,17}, {17,17,10,4,4,4,4}};      /* 0-9, D, A, Y */
+    char text[16]; int n = snprintf(text, sizeof text, "DAY %d", day), width = n * 12 - 2, x0 = VIEW_W - 14 - width, y0 = 12;
+    M = (mat_t){1, 0, 0, 1, 0, 0};
+    ink = 255; fill_rect(x0 - 4, y0 - 4, width + 8, 22); ink = 0;
+    for (int i = 0; i < n; i++) {
+        int g = text[i] == 'D' ? 10 : text[i] == 'A' ? 11 : text[i] == 'Y' ? 12 : text[i] - '0';
+        if (g >= 0) for (int j = 0; j < 7; j++) for (int k = 0; k < 5; k++) if (GLYPH[g][j] >> (4 - k) & 1) fill_rect(x0 + i * 12 + k * 2, y0 + j * 2, 2, 2);
+    }
+}
 void view_draw(view_t *v, const farm_t *A) {
     const cam_t *c = &v->cam;
     double key[4] = {c->x, c->y, c->z, 0};
@@ -319,7 +339,7 @@ void view_draw(view_t *v, const farm_t *A) {
         real q = u->job.type == J_DIG && !left && fmod(A->time, 4) < 1.35 ? sin(A->time * 13) * .65 : 0;
         real lane = left && u->y > .004 ? 1.9 : 0;
         real px = x + cos(u->angle) * q - sin(u->angle) * lane;
-        real py = y - (8 + mound_at(mnd, x)) * maxd(0, 1 - u->y * FARM_DEEP / 10) + q + cos(u->angle) * lane;
+        real py = y - (5.5 * ANT_SCALE + mound_at(mnd, x)) * maxd(0, 1 - u->y * FARM_DEEP / 10) + q + cos(u->angle) * lane;
         insect(px, py, u->angle, u->step, A->time, u->brood.stage == B_NONE && u->job.type == J_HAUL);
         if (u->brood.stage == B_CARRY) paint_egg(px + cos(u->angle) * 8 * ANT_SCALE, py + sin(u->angle) * 8 * ANT_SCALE);
         if (u->job.type == J_RETURNSEED || u->job.type == J_CACHE) { ink = 0; disk(px + cos(u->angle) * 8 * ANT_SCALE, py + sin(u->angle) * 8 * ANT_SCALE, 2, 1); }
@@ -335,14 +355,14 @@ void view_draw(view_t *v, const farm_t *A) {
         else { ink = 0; disk(ex, ey, stage[0] == 'l' ? 4 : 5, 2); ink = 255; dot(ex - 1, ey, 1); }
     }
     real x, y; world_xy(qn->x, qn->y, &x, &y);
-    real surface = (8 + mound_at(mnd, x)) * maxd(0, 1 - qn->y * FARM_DEEP / 10);
+    real surface = (12 + mound_at(mnd, x)) * maxd(0, 1 - qn->y * FARM_DEEP / 10);
     queen_sprite(qn->step, A->time, qn->walk, (int)farm_queen_pose(qn));
-    bool traveling = qn->state == Q_ENTRANCE || qn->state == Q_TRAVEL;
-    real w = traveling ? 32 : 38, h = traveling ? 18 : 21;
     mat_t save = M;
-    translate(jround(x), jround(y - surface)); rotate(qn->angle); if (cos(qn->angle) < 0) scale(1, -1);
-    draw_queen_image(-jround(33 * w / 66), -jround(19 * h / 36), w, h);
+    translate(x, y - surface); M.e = jround(M.e); M.f = jround(M.f);     /* whole screen pixels keep her fine lines */
+    rotate(qn->angle); if (cos(qn->angle) < 0) scale(1, -1);
+    draw_queen_image(-32, -20, 64, 40);     /* 1 sprite pixel = 1 screen pixel at zoom 0.75 */
     M = save;
+    paint_day(farm_day(A));
 }
 
 /* ------------------------------------------------------------------ panel output */

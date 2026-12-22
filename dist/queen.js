@@ -18,9 +18,12 @@
   function rows(g, data, dx=0, dy=0) {
     for (const [y,l,r] of data) g.fillRect(l+dx,y+dy,r-l+1,1);
   }
-  const abdomen=[[-10,-19,-11],[-9,-22,-8],[-8,-24,-6],[-7,-25,-5],[-6,-26,-4],[-5,-26,-3],[-4,-27,-3],[-3,-27,-3],[-2,-27,-3],[-1,-27,-4],[0,-26,-5],[1,-25,-6],[2,-23,-8],[3,-21,-10],[4,-18,-12]];
-  const chest=[[-9,0,3],[-8,-2,5],[-7,-3,6],[-6,-4,7],[-5,-4,7],[-4,-4,8],[-3,-4,8],[-2,-4,9],[-1,-3,8],[0,-2,7],[1,-1,6],[2,0,4]];
-  const head=[[-8,11,14],[-7,10,15],[-6,9,16],[-5,9,17],[-4,9,17],[-3,9,17],[-2,9,16],[-1,10,16],[0,11,14]];
+  // Drawn pixel for pixel at the size the whole-farm view shows her: a long banded abdomen, over twice
+  // a worker's length, so she is easy to pick out.
+  const abdomen=[[-6,-14,-8],[-5,-16,-6],[-4,-18,-5],[-3,-19,-4],[-2,-19,-4],[-1,-20,-4],[0,-20,-4],[1,-19,-5],[2,-18,-6],[3,-16,-7],[4,-14,-9]];
+  const bands=[[-4,-15,-15],[-3,-16,-16],[-2,-16,-16],[-1,-16,-16],[0,-16,-16],[1,-16,-16],[2,-15,-15],[-5,-11,-11],[-4,-11,-11],[-3,-12,-12],[-2,-12,-12],[-1,-12,-12],[0,-12,-12],[1,-12,-12],[2,-11,-11],[3,-11,-11],[-4,-7,-7],[-3,-7,-7],[-2,-8,-8],[-1,-8,-8],[0,-8,-8],[1,-8,-8],[2,-7,-7]];
+  const chest=[[-4,0,3],[-3,-1,5],[-2,-2,5],[-1,-2,6],[0,-2,5],[1,-1,4]];
+  const head=[[-5,9,11],[-4,8,12],[-3,7,13],[-2,7,13],[-1,7,13],[0,8,13],[1,9,12]];
   function pose(q) {
     const t=q.layTime||0;
     return q.state==='lay' ? Math.round(4 * Math.min(1,t/.7,Math.max(0,(RULES.lay-t)/.85))) : 0;
@@ -42,22 +45,24 @@
   }
   function paint(g,x,y,{angle=0,step=0,time=0,walking=false,lower=0,scale=1}={}) {
     g.save();g.translate(Math.round(x),Math.round(y));g.rotate(angle);g.scale(scale,Math.cos(angle)<0?-scale:scale);
-    g.fillStyle='#000';
-    for (const side of [0,1]) for (let j=0;j<3;j++) {
-      const hip=j*4-3+side, f=step+((j+side)%2)*Math.PI;
-      const sweep=walking?Math.round(Math.cos(f)*2):0, lift=walking?Math.round(Math.max(0,Math.sin(f))*3):0;
-      const knee=hip+(j-1)*4+side, foot=hip+(j-1)*9+side*4+sweep, ground=(side?10:7)-lift;
-      stroke(g,[[hip,0],[knee,4-side],[foot,ground],[foot+(j===0?-2:2),ground]]);
-    }
-    // Belly is a separate shape. Lower just the abdomen, not the head or feet.
-    rows(g,abdomen,-2,lower);stroke(g,[[-8,-2+lower],[-2,-2],[1,-2]]);
-    rows(g,chest);rows(g,head);g.fillRect(6,-4,5,2);
     const feel=Math.round(Math.sin(time*2.4)*.7);
-    stroke(g,[[11,-8],[10,-11],[10,-14+feel],[12,-16+feel],[16,-16+feel]]);
-    stroke(g,[[16,-5],[19,-8],[23,-8],[25,-7-feel]]);
-    g.fillStyle='#fff';
-    rows(g,[[-8,-20,-16],[-7,-23,-21],[-6,-24,-24]],-2,lower);
-    g.fillRect(1,-7,2,1);g.fillRect(14,-5,1,1);
+    const body=(dx,dy)=>{
+      const line=points=>stroke(g,points.map(([a,b])=>[a+dx,b+dy]));
+      for (const side of [0,1]) for (let j=0;j<3;j++) {
+        const hip=j*3-1+side, f=step+((j+side)%2)*Math.PI;
+        const sweep=walking?Math.round(Math.cos(f)*2):0, lift=walking?Math.round(Math.max(0,Math.sin(f))*2):0;
+        const knee=hip+(j-1)*3+side, foot=hip+(j-1)*6+side*2+sweep, ground=(side?8:7)-lift;
+        line([[hip,0],[knee,3-side],[foot,ground],[foot+(j===0?-1:1),ground]]);
+      }
+      // Belly is a separate shape. Lower just the abdomen, not the head or feet.
+      rows(g,abdomen,dx,dy+lower);line([[-5,lower],[-3,-1],[0,-1]]);
+      rows(g,chest,dx,dy);rows(g,head,dx,dy);g.fillRect(5+dx,-2+dy,3,2);
+      line([[11,-5],[11,-8],[13,-10+feel],[16,-10+feel]]);line([[13,-3],[15,-6],[18,-6],[19,-5-feel]]);
+    };
+    // A white rim keeps her apart from soil, brood and the workers around her.
+    g.fillStyle='#fff';for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(dx||dy)body(dx,dy);
+    g.fillStyle='#000';body(0,0);
+    g.fillStyle='#fff';rows(g,bands,0,lower);g.fillRect(10,-3,1,1);g.fillRect(1,-3,2,1);
     g.restore();
   }
   globalThis.AntQueen=Object.freeze({RULES,paint,pose,advanceLay,route,clamp});

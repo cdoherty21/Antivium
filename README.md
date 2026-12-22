@@ -4,6 +4,14 @@ A black-and-white digital ant habitat. The entire application and its approved
 artwork are in `dist/`; no CDN, online font, account, or API is needed for the
 local build.
 
+## Desktop shortcut
+
+Save [`desktop/ANTIVIUM.html`](desktop/ANTIVIUM.html) to your desktop and double-click it. It opens
+the newest farm from this repository in your browser (whichever of the branches listed at the top
+of its script changed the app last). While it is open it checks for a new version every 15 minutes,
+saves the farm, updates and carries on. It keeps a copy so it also opens offline. The farm is saved
+in that browser, separately from farms on a hosted or local-server address.
+
 ## Run offline
 
 From this folder run `python3 -m http.server 8765 --bind 127.0.0.1 --directory dist`
@@ -20,8 +28,9 @@ The colony runs at desk-display pace while its tab is visible and unpaused.
 Watch for soil and seed trips first, then check back hours later for changes
 to the nest. There is no catch-up or fast-forward. The view always shows the whole
 farm: the nest fills that fixed map evenly over about four weeks, and new workers
-hatch 8 days after an egg is laid. See [nest behavior](docs/nest-behavior.md) and the
-[30-day timelapse](media/antivium-30-day-timelapse.mp4).
+hatch 8 days after an egg is laid. A day counter stays in the top right.
+See [nest behavior](docs/nest-behavior.md) and the 5-second midday clips of
+[day 1](media/antivium-day-01.mp4), [day 5](media/antivium-day-05.mp4), [day 15](media/antivium-day-15.mp4) and [day 30](media/antivium-day-30.mp4).
 
 ## Artwork
 
@@ -49,8 +58,8 @@ USB-C cable, with its own schematic, blueprints, Blender model and stability est
 module drives two bare 10.1" TTL panels. There is no touch and there are only two buttons: hold
 POWER to turn it on or off, and poke and hold the recessed RESET for a new random farm. It saves
 and resumes by itself, and every farm starts with 6 workers and a queen. Its firmware is in
-[`firmware/`](firmware/README.md): a C port of this app that matches the browser simulation
-bit for bit, with PC tests (`make -C firmware/host test`).
+[`firmware/`](firmware/README.md): a C port of this app that follows the same rules and
+random numbers, with PC tests (`make -C firmware/host test`).
 
 ## Appliance mode (preview of the device in a browser)
 
