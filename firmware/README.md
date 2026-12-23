@@ -49,7 +49,7 @@ flash's rated endurance.
 ## Build and test on a PC
 
 ```bash
-make -C firmware/host test        # 27 checks: buttons, logo, mirroring, autosave, power cut, reset, save format, fixed map, day counter, opening
+make -C firmware/host test        # 31 checks: buttons, logo, mirroring, autosave, power cut, reset, save format, fixed map, day counter, nest renewal, opening
 make -j4 -C firmware/host clips   # reference clips: 5 s at midday on days 1, 5, 15, 30, into media/ (needs ffmpeg)
 make -C firmware/host             # also builds simdump
 firmware/host/antivium-host frames 7 1,6,24 /tmp/out   # PPM frames of seed 7 at 1, 6 and 24 h

@@ -112,10 +112,12 @@ static int test(void) {
     farm_new(&FARM, APP_WORKERS, h_random, &h); farm_advance(&FARM, 30 * 86400.0);
     n = save_pack(&FARM, 2, SAVEBUF, sizeof SAVEBUF);
     CHECK(n > 0, "a month-old farm: %zu bytes, %d nodes, %d ants, %d eggs", n, FARM.nnodes, FARM.nants, FARM.neggs);
+    CHECK(save_unpack(&OTHER, &SCRATCH, SAVEBUF, n), "and it loads again");
     printf("fixed map\n");
     int outside = 0;
     for (int i = 0; i < FARM.nnodes; i++) {
-        const node_t *p = &FARM.map[i]; double x = p->x * FARM_W, y = FARM_GROUND + p->y * FARM_DEEP, r = p->r ? p->r : 7;
+        const node_t *p = &FARM.map[i]; if (p->kind == K_FILLED) continue;
+        double x = p->x * FARM_W, y = FARM_GROUND + p->y * FARM_DEEP, r = p->r ? p->r : 7;
         outside += x - r < FARM_MAP_LEFT || x + r > FARM_MAP_RIGHT || y + r > FARM_MAP_BOTTOM;
     }
     CHECK(!outside, "after a month every tunnel is inside the %.0f x %.0f map", FARM_MAP_W, FARM_MAP_H);
@@ -124,7 +126,7 @@ static int test(void) {
         for (double cy = FARM_GROUND + 25; cy < FARM_MAP_BOTTOM; cy += 50) {
             cells++;
             for (int i = 0; i < FARM.nnodes; i++) {
-                const node_t *p = &FARM.map[i];
+                const node_t *p = &FARM.map[i]; if (p->kind == K_FILLED) continue;
                 if (hypot(p->x * FARM_W - cx, FARM_GROUND + p->y * FARM_DEEP - cy) - (p->r ? p->r : 7) < 45) { near++; break; }
             }
         }
@@ -136,6 +138,23 @@ static int test(void) {
     { view_t v; view_init(&v, FRAME, GROUND); view_update_camera(&v, &FARM); view_draw(&v, &FARM); int black = 0;
       for (int y = 12; y < 26; y++) for (int x = VIEW_W - 14 - 70; x < VIEW_W - 14; x++) black += FRAME[y * VIEW_W + x] == 0;
       CHECK(farm_day(&FARM) == 31 && black > 150, "the day counter is in the top right (day %d after 30 full days)", farm_day(&FARM)); }
+    printf("a full nest keeps changing\n");
+    int refilled = 0, stage = FARM.colony.stage, was = FARM.colony.fill_node, stuck = 0; bool resumed = false;
+    for (long i = 0; i < 2 * 1728000; i++) {
+        farm_step(&FARM, .05); int f = FARM.colony.fill_node;
+        if (f != was && was >= 0) refilled++;
+        if (f >= 0 && FARM.colony.fill_left == 2 && !resumed) {      /* power cut in the middle of a refill */
+            size_t m = save_pack(&FARM, 3, SAVEBUF, sizeof SAVEBUF);
+            resumed = save_unpack(&OTHER, &SCRATCH, SAVEBUF, m) && OTHER.colony.fill_node == f && OTHER.colony.fill_left == 2;
+        }
+        was = f;
+    }
+    int filled = 0;
+    for (int i = 0; i < FARM.nnodes; i++) { const node_t *p = &FARM.map[i]; filled += p->kind == K_FILLED; stuck += p->parent >= 0 && FARM.map[p->parent].kind == K_FILLED; }
+    for (int k = 0; k < FARM.nants; k++) stuck += FARM.ants[k].node >= 0 && FARM.map[FARM.ants[k].node].kind == K_FILLED;
+    CHECK(refilled > 5 && FARM.colony.stage - stage > 5, "days 31-32: %d spots refilled, %d new digs", refilled, FARM.colony.stage - stage);
+    CHECK(!stuck && FARM.nnodes - filled > 400, "nothing is cut off and the nest stays full (%d spots open)", FARM.nnodes - filled);
+    CHECK(resumed, "a save in the middle of a refill carries on");
     printf("opening\n");
     farm_new(&FARM, APP_WORKERS, h_random, &h);
     int l = 0, r = 0, diggers = 0; long bunched = 0, steps = 36000; bool dug[MAX_ANTS] = {0};

@@ -18,6 +18,38 @@
      age<(CLOCK.eggDays+CLOCK.larvaDays)*CLOCK.day?'larva':
      age<(CLOCK.eggDays+CLOCK.larvaDays+CLOCK.pupaDays)*CLOCK.day?'pupa':'adult';
  }
+ // A full map keeps changing: workers refill an old dead end with soil, one load at a time, and the
+ // colony then digs a new branch. A filled spot stays in the list, ignored, until a later dig reuses it.
+ const RENEW_FROM=300;
+ const filled=p=>p.kind==='filled';
+ function renew(c,map,rand){
+  if(map.length<RENEW_FROM)return false;
+  const kids=map.map(()=>0);for(const p of map)if(p.parent!==null)kids[p.parent]++;
+  const recent=c.frontier.slice(-6).map(t=>t.id),ends=[];
+  map.forEach((p,i)=>{if(p.parent!==null&&!kids[i]&&p.kind!=='nursery'&&!recent.includes(i))ends.push(i)});
+  if(!ends.length)return false;
+  startFill(c,map,ends[Math.floor(rand()*ends.length)]);return true;
+ }
+ function startFill(c,map,i){
+  const p=map[i],r=p.r||7,total=p.kind==='tunnel'?3:Math.max(5,Math.round(r*.8));
+  for(const k of ['rooms','pantries','dumps'])c[k]=c[k].filter(v=>v!==i);
+  c.frontier=c.frontier.filter(t=>t.id!==i);
+  c.fill={node:i,loads:total,left:total,total,r,height:p.height||0};
+ }
+ function refill(c,map,i){   // a worker has tipped one load of soil in: the walls close in
+  const f=c.fill;if(!f||f.node!==i)return;
+  f.left=Math.max(0,f.left-1);
+  const p=map[i],part=f.left/f.total;
+  p.r=Math.max(6,Math.round(f.r*part));if(f.height)p.height=Math.max(5,Math.round(f.height*part));
+ }
+ function finishFill(c,map){
+  const i=c.fill.node,p=map[i],up=p.parent;
+  map[i]={x:p.x,y:p.y,parent:null,r:0,kind:'filled'};
+  c.spoil=c.spoil.filter(z=>z.node!==i);delete c.fill;
+  // Follow the empty tunnel back until it meets a room or a fork.
+  if(map[up].kind==='tunnel'&&!map.some(q=>q.parent===up))startFill(c,map,up);
+  else if(c.frontier.length<18&&!c.frontier.some(t=>t.id===up))c.frontier.push({id:up,angle:Math.PI/2,uses:0,recent:0});
+ }
  const xy=(x,y)=>({x:x/W,y:y/DEEP});
  function newPlan(root){return {root,stage:0,anchor:root,laid:false,jobs:[],spoil:[],pantries:[],dumps:[],rooms:[]};}
  function route(map,from,to){return AntQueen.route(map,from,to);}
@@ -38,7 +70,7 @@
   let [px,py]=point(map[anchor]);
   for(const [x,y] of points){
    for(let i=0;i<map.length;i++){
-    if(i===anchor)continue;
+    if(i===anchor||filled(map[i]))continue;
     const [ax,ay]=point(map[i]);
     // Ignore the existing junction collar, but never intersect distant tunnels.
     if(Math.hypot(ax-map[anchor].x*W,ay-map[anchor].y*DEEP)<17)continue;
@@ -55,7 +87,7 @@
  // Free soil around a point: the distance to the nearest tunnel wall, capped.
  function emptiness(map,X,Y){
   let d=60;
-  for(const p of map){const [x,y]=point(p);d=Math.min(d,Math.hypot(x-X,y-Y)-(p.r||7));}
+  for(const p of map){if(filled(p))continue;const [x,y]=point(p);d=Math.min(d,Math.hypot(x-X,y-Y)-(p.r||7));}
   return Math.max(0,d);
  }
  function grow(c,map,seed,env){
@@ -67,7 +99,7 @@
   const needsDump=!c.dumps.length&&c.stage>=3;
   const rootX=point(map[c.root])[0];
   let left=rootX,right=rootX,deepest=0;
-  for(const p of map){const [px,py]=point(p);left=Math.min(left,px);right=Math.max(right,px);deepest=Math.max(deepest,py);}
+  for(const p of map){if(filled(p))continue;const [px,py]=point(p);left=Math.min(left,px);right=Math.max(right,px);deepest=Math.max(deepest,py);}
   // Prefer vacant soil at the flanks. As the nest broadens, occasional deeper
   // exploratory branches expose a new band. Neither side is a mirrored template.
   const width=right-left, young=c.stage<9;
@@ -90,7 +122,7 @@
     const tx=range(MAP.left+EDGE,MAP.right-EDGE),ty=range(30,DEPTH-EDGE);
     let near=-1,nd=Infinity;
     for(let i=0;i<map.length;i++){
-     if(i===c.root||kids[i]>(map[i].kind==='tunnel'?1:2))continue;
+     if(i===c.root||filled(map[i])||kids[i]>(map[i].kind==='tunnel'?1:2))continue;
      const [px,py]=point(map[i]),d=Math.hypot(px-tx,py-ty);
      if(d<nd){nd=d;near=i}
     }
@@ -130,8 +162,8 @@
    if(inMap(X,y+68,r)&&clearRay(map,t.id,points,r))best={t,points,kind:needsBrood?'nursery':'shaft',r,b:Math.PI/2};
   }
   if(!best){
-   // No room left to dig here: rest and look again in an hour.
-   c.jobs=[];c.waitUntil=(env.time||0)+3600;return;
+   // No room left to dig: close off an old branch to make some, or rest and look again in an hour.
+   c.jobs=[];if(!renew(c,map,rand))c.waitUntil=(env.time||0)+3600;return;
   }
   const {t,points,kind,r,b}=best;
   c.sinceFork=(t.uses||0)>0?0:(c.sinceFork||0)+1;
@@ -168,7 +200,8 @@
  function excavate(c,map,job,parent,worker){
   if(job.claim!==worker||job.done!==undefined)return null;
   const p={x:job.x,y:job.y,parent,r:job.r,kind:job.kind??'tunnel',...(job.height?{height:job.height,shape:job.shape}:{})};
-  const index=map.push(p)-1;
+  let index=map.findIndex((q,k)=>k>parent&&filled(q));
+  if(index<0)index=map.push(p)-1;else map[index]=p;
   job.done=index;delete job.claim;
   if(c.strategy===2){
    for(const j of c.jobs)if(j.parent===job.key)j.activity=(job.activity||0)*.45+1;
@@ -195,6 +228,10 @@
    c.frontier=[...new Set(candidates)].filter(i=>map[i]).map(id=>({id,angle:Math.PI/2,uses:0}));
    grow(c,map,seed,env);return;
   }
+  if(c.fill){   // true: a tunnel has just closed
+   if(c.fill.loads>0||env.busy?.(c.fill.node))return;
+   finishFill(c,map);return true;
+  }
   if(!c.jobs.every(j=>j.done!==undefined))return;
   if(c.waitUntil!==undefined){if((env.time||0)<c.waitUntil)return;delete c.waitUntil}
   const end=c.jobs.at(-1);
@@ -212,5 +249,5 @@
  }
  // The fixed camera: the whole map, centred, as large as the view allows.
  function home(vw,vh){return {x:(MAP.left+MAP.right)/2,y:(MAP.top+MAP.bottom)/2,z:Math.min(vw/MAP_W,vh/MAP_H)};}
- globalThis.ColonyPlan=Object.freeze({W,GROUND,DEEP,MAP,CLOCK,scoopSeconds,pelletCount,broodStage,newPlan,advance,pickJob,excavate,home});
+ globalThis.ColonyPlan=Object.freeze({W,GROUND,DEEP,MAP,CLOCK,scoopSeconds,pelletCount,broodStage,newPlan,advance,pickJob,excavate,refill,home});
 })();

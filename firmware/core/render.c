@@ -259,7 +259,8 @@ static void render_ground(view_t *v, const farm_t *A) {
         fill_capsule(px, py, x, y, 6.5);
     }
     for (int i = 0; i < A->nnodes; i++) {           /* chambers: round, or flattened and lobed */
-        const node_t *p = &A->map[i]; real x, y, r = p->r ? p->r : 7; world_xy(p->x, p->y, &x, &y);
+        const node_t *p = &A->map[i]; if (p->kind == K_FILLED) continue;
+        real x, y, r = p->r ? p->r : 7; world_xy(p->x, p->y, &x, &y);
         if (x - r > right + margin || x + r < left - margin || y - r > bottom + margin || y + r < top - margin) continue;
         if (!p->shape) { fill_circle(x, y, r); continue; }
         real phase = (p->shape % 607) / 96.6, pts[48];
@@ -314,12 +315,15 @@ void view_draw(view_t *v, const farm_t *A) {
     camera_transform(v); mode = OVER;
     /* drawRooms */
     ink = 0;
-    if (A->has_colony) for (int k = 0; k < A->colony.nrooms; k++) {
-        const node_t *room = &A->map[A->colony.rooms[k]]; real x, y; world_xy(room->x, room->y, &x, &y);
+    /* the rooms, and last the one being refilled: its store shrinks with it */
+    if (A->has_colony) for (int k = 0; k < A->colony.nrooms + (A->colony.fill_node >= 0); k++) {
+        const plan_t *c = &A->colony; bool closing = k == c->nrooms; int id = closing ? c->fill_node : c->rooms[k];
+        const node_t *room = &A->map[id]; real x, y; world_xy(room->x, room->y, &x, &y);
         int count = room->deposits ? room->deposits : room->seeds;
+        if (closing) count = (count * c->fill_left + c->fill_total - 1) / c->fill_total;
         real floor_y = y + (room->height ? room->height : room->r ? room->r : 7) * .62; double d[2];
         for (int i = 0; i < count; i++) {
-            uint32_t h = farm_heap_spot(i, 5, 3.6, 2.6, A->colony.rooms[k], d);
+            uint32_t h = farm_heap_spot(i, 5, 3.6, 2.6, id, d);
             if (room->kind == K_PANTRY) { if (h & 4) disk(x + d[0], floor_y + d[1], 2, 1); else disk(x + d[0], floor_y + d[1], 1, 2); }
             else dot(x + d[0], floor_y + d[1], 2);
         }
@@ -340,7 +344,7 @@ void view_draw(view_t *v, const farm_t *A) {
         real lane = left && u->y > .004 ? 1.9 : 0;
         real px = x + cos(u->angle) * q - sin(u->angle) * lane;
         real py = y - (5.5 * ANT_SCALE + mound_at(mnd, x)) * maxd(0, 1 - u->y * FARM_DEEP / 10) + q + cos(u->angle) * lane;
-        insect(px, py, u->angle, u->step, A->time, u->brood.stage == B_NONE && u->job.type == J_HAUL);
+        insect(px, py, u->angle, u->step, A->time, u->brood.stage == B_NONE && (u->job.type == J_HAUL || u->job.type == J_FILL));
         if (u->brood.stage == B_CARRY) paint_egg(px + cos(u->angle) * 8 * ANT_SCALE, py + sin(u->angle) * 8 * ANT_SCALE);
         if (u->job.type == J_RETURNSEED || u->job.type == J_CACHE) { ink = 0; disk(px + cos(u->angle) * 8 * ANT_SCALE, py + sin(u->angle) * 8 * ANT_SCALE, 2, 1); }
     }

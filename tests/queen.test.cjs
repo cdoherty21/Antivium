@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const psrc=fs.readFileSync('dist/colony.js','utf8');
+const psrc=fs.readFileSync('dist/colony.js','utf8')+fs.readFileSync('dist/backup.js','utf8');
 const qsrc=fs.readFileSync('dist/queen.js','utf8'),src=fs.readFileSync('dist/index.html','utf8').split('<script>').at(-1).split('</script>')[0];
 function sim(seed=10, width=870, height=600, save=null, realPace=false){
  const draw=new Proxy({}, {get:(t,k)=>t[k]??(()=>{}),set:(t,k,v)=>(t[k]=v,true)});
@@ -80,11 +80,11 @@ test('the device view shows exactly the map at zoom 0.75',()=>{
  const {run}=sim();
  assert.equal(run('JSON.stringify(P.home(606,355))'),JSON.stringify({x:270,y:16+355/.75/2,z:.75}));
 });
-test('a long-running nest stays inside the map and fills it evenly, then rests',()=>{
+test('a long-running nest stays inside the map and fills it evenly, then renews old branches',()=>{
  const {run}=sim();
  const r=JSON.parse(run(`
  const map=[{x:.5,y:0,parent:null,r:7,kind:'entrance'}],c=P.newPlan(0),m=P.MAP;let batches=0;
- for(;batches<400&&c.waitUntil===undefined;batches++){
+ for(;batches<400&&c.waitUntil===undefined&&!c.fill;batches++){
    P.advance(c,map,77,{food:15,time:0});
    while(c.jobs.some(j=>j.done===undefined)){const t=P.pickJob(c,map,0,0);if(!t)throw Error('Unreachable dig');P.excavate(c,map,t.j,t.parent,0);}
  }
@@ -93,10 +93,22 @@ test('a long-running nest stays inside the map and fills it evenly, then rests',
  // Coverage: the share of 50-unit soil cells with a tunnel or chamber within 45 units.
  let cells=0,near=0;
  for(let x=m.left+25;x<m.right;x+=50)for(let y=P.GROUND+25;y<m.bottom;y+=50){cells++;if(pts.some(([px,py,r])=>Math.hypot(px-x,py-y)-r<45))near++}
- // A finished nest rests instead of digging, and looks again an hour later.
- const resting=c.jobs.length===0&&c.waitUntil===3600;P.advance(c,map,77,{food:15,time:10});const stillResting=c.jobs.length===0;
- JSON.stringify({batches,nodes:map.length,inside,cover:near/cells,resting,stillResting})`));
- assert.ok(r.inside&&r.resting&&r.stillResting,JSON.stringify(r));
+ // A full nest closes an old dead end, load by load, then digs somewhere new, for as long as it lives.
+ const full=map.length,kinds=[];let closed=0,digs=0,shrunk=true;
+ for(let turn=0;turn<60000&&digs<150;turn++){
+  if(c.fill){const i=c.fill.node,r=map[i].r;kinds.push(map[i].kind);
+   while(c.fill.left){c.fill.loads--;P.refill(c,map,i)}
+   shrunk&&=map[i].r<=r&&map[i].r>=6;P.advance(c,map,77,{food:15,time:turn*60,busy:()=>false});closed++;continue}
+  P.advance(c,map,77,{food:15,time:turn*60});if(!c.jobs.length)continue;digs++;
+  while(c.jobs.some(j=>j.done===undefined)){const t=P.pickJob(c,map,0,0);if(!t)throw Error('Unreachable dig');P.excavate(c,map,t.j,t.parent,0);}
+ }
+ const live=map.filter(p=>p.kind!=='filled').length;
+ const whole=map.every((p,i)=>p.kind==='filled'||p.parent===null||p.parent<i&&map[p.parent].kind!=='filled');
+ const lists=[...c.rooms,...c.pantries,...c.dumps,...c.frontier.map(t=>t.id)].every(i=>map[i].kind!=='filled');
+ JSON.stringify({batches,nodes:full,inside,cover:near/cells,closed,digs,shrunk,live,size:map.length,whole,lists,nursery:map.filter(p=>p.kind==='nursery').length,queenKept:!kinds.includes('nursery')})`));
+ assert.ok(r.inside&&r.shrunk&&r.whole&&r.lists&&r.queenKept,JSON.stringify(r));
+ assert.ok(r.digs===150&&r.closed>50&&r.nursery===1,JSON.stringify(r));
+ assert.ok(r.live>r.nodes*.8&&r.size<r.nodes*1.6,JSON.stringify(r));
  assert.ok(r.cover>=.9&&r.nodes>400,JSON.stringify(r));
 });
 
@@ -257,4 +269,28 @@ test('the day counter starts at day 1, turns over every 24 hours and has every l
 test('a farm saved before the queen grew gets a chamber she fits in',()=>{
  const {run}=sim(7,1024,600);
  assert.ok(run("N=6;create();A.map=[{x:.5,y:0,parent:null,r:7,kind:'entrance'},{x:.5,y:.2,parent:0,r:23,height:16,shape:5,kind:'nursery'}];A.queen.room=1;ensureQueen();A.map[1].r===30&&A.map[1].height===20"));
+});
+test('workers carry soil down to close a branch, and nobody is left inside when it shuts',()=>{
+ const {run}=sim(7,1024,600);
+ const r=JSON.parse(run(`N=6;create();
+ for(let i=0;i<20*3600*6;i++)stepColony(.05);
+ // Pretend the map is full: rest the planner and close the end of a finished branch.
+ const c=A.colony;for(const u of A.ants)delete u.job;c.jobs=[];c.spoil=[];c.waitUntil=1e12;
+ const kids=new Set(A.map.map(p=>p.parent)),end=A.map.findLastIndex((p,i)=>p.parent!==null&&!kids.has(i)&&p.kind!=='nursery');
+ c.rooms=c.rooms.filter(i=>i!==end);c.pantries=c.pantries.filter(i=>i!==end);c.dumps=c.dumps.filter(i=>i!==end);c.frontier=c.frontier.filter(t=>t.id!==end);
+ c.fill={node:end,loads:6,left:6,total:6,r:A.map[end].r,height:A.map[end].height||0};
+ let carried=false,most=0;
+ for(let i=0;i<20*3600*3&&A.map[end].kind!=='filled';i++){stepColony(.05);const n=A.ants.filter(u=>u.job?.type==='fill').length;carried||=n>0;most=Math.max(most,A.ants.filter(u=>['load','fill'].includes(u.job?.type)).length)}
+ JSON.stringify({closed:A.map[end].kind==='filled',carried,most,lost:A.ants.filter(u=>u.node===end||u.job?.path.includes(end)).length})`));
+ assert.ok(r.closed&&r.carried&&r.most<=4&&r.lost===0,JSON.stringify(r));
+});
+test('a backup brings back the same farm, and a bad file is turned away',()=>{
+ const {run}=sim(7,1024,600);
+ const r=JSON.parse(run(`N=6;create();for(let i=0;i<20*3600*3;i++)stepColony(.05);
+ const text=AntBackup.pack(A,'2026-01-01'),copy=JSON.stringify(AntBackup.unpack(text)),same=copy===JSON.stringify(A);
+ const bad=change=>{const o=JSON.parse(text);change(o,o.farm);return AntBackup.unpack(JSON.stringify(o))===null};
+ JSON.stringify({same,refused:[AntBackup.unpack('hello'),AntBackup.unpack('null'),AntBackup.unpack('{}'),AntBackup.unpack(text.slice(0,-9))].every(v=>v===null),
+  each:[bad(o=>o.antivium=9),bad((o,f)=>f.food='<img src=x onerror=alert(1)>'),bad((o,f)=>f.map[2].parent=99999),bad((o,f)=>f.map[1].parent=1),bad((o,f)=>f.ants=[]),
+   bad((o,f)=>f.ants[0].node=-4),bad((o,f)=>f.ants[0].x='a'),bad((o,f)=>f.colony.rooms=[1e6]),bad((o,f)=>f.queen.route=[-1]),bad((o,f)=>f.colony.jobs=5),bad((o,f)=>f.time=null)]})`));
+ assert.ok(r.same&&r.refused,JSON.stringify(r));assert.ok(r.each.every(Boolean),JSON.stringify(r));
 });

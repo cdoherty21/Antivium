@@ -73,7 +73,7 @@ int farm_route(const farm_t *A, int from, int to, path_t *out) {
 void farm_reindex(farm_t *A) { A->ground_rev++; }
 /* The mound's half width (index.html mound): it grows with the soil dug out, up to FARM_MOUND_W. */
 double farm_mound_w(const farm_t *A) {
-    double s = 0; for (int i = 0; i < A->nnodes; i++) { double r = A->map[i].r ? A->map[i].r : 7; s += r * r; }
+    double s = 0; for (int i = 0; i < A->nnodes; i++) { if (A->map[i].kind == K_FILLED) continue; double r = A->map[i].r ? A->map[i].r : 7; s += r * r; }
     double w = sqrt(s * FARM_MOUND_K); return w < FARM_MOUND_W ? w : FARM_MOUND_W;
 }
 /* A loose heap (index.html heapSpot): item i of a pile whose bottom row holds `base`. Rows narrow upward
@@ -99,7 +99,7 @@ static bool clear_ray(const farm_t *A, int anchor, const double pts[][2], int np
     for (int k = 0; k < npts; k++) {
         double x = pts[k][0], y = pts[k][1];
         for (int i = 0; i < A->nnodes; i++) {
-            if (i == anchor) continue;
+            if (i == anchor || A->map[i].kind == K_FILLED) continue;
             double ax, ay; point(&A->map[i], &ax, &ay);
             if (hypot(ax - an->x * FARM_W, ay - an->y * FARM_DEEP) < 17) continue;
             double dx = x - px, dy = y - py, dd = dx * dx + dy * dy;
@@ -122,6 +122,7 @@ static bool in_map(double x, double y, double r) {
 static double emptiness(const farm_t *A, double X, double Y) {
     double d = 60;
     for (int i = 0; i < A->nnodes; i++) {
+        if (A->map[i].kind == K_FILLED) continue;
         double x, y; point(&A->map[i], &x, &y);
         d = mind(d, hypot(x - X, y - Y) - (A->map[i].r ? A->map[i].r : 7));
     }
@@ -131,6 +132,58 @@ static double emptiness(const farm_t *A, double X, double Y) {
 static void frontier_remove(plan_t *c, int idx) {
     memmove(&c->frontier[idx], &c->frontier[idx + 1], (size_t)(c->nfrontier - idx - 1) * sizeof(tip_t));
     c->nfrontier--;
+}
+
+/* A full map keeps changing (colony.js renew): workers refill an old dead end with soil, one load at a
+   time, and the colony then digs a new branch. A filled spot is ignored until a later dig reuses it. */
+#define RENEW_FROM 300
+static int without(int32_t *v, int n, int32_t x) { int k = 0; for (int i = 0; i < n; i++) if (v[i] != x) v[k++] = v[i]; return k; }
+static void start_fill(farm_t *A, int i) {
+    plan_t *c = &A->colony; const node_t *p = &A->map[i]; int r = p->r ? p->r : 7;
+    int total = p->kind == K_TUNNEL ? 3 : (int)maxd(5, jround(r * .8));
+    c->nrooms = without(c->rooms, c->nrooms, i); c->npantries = without(c->pantries, c->npantries, i); c->ndumps = without(c->dumps, c->ndumps, i);
+    for (int k = c->nfrontier - 1; k >= 0; k--) if (c->frontier[k].id == i) frontier_remove(c, k);
+    c->fill_node = i; c->fill_loads = c->fill_left = c->fill_total = total; c->fill_r = r; c->fill_h = p->height;
+}
+static bool renew(farm_t *A) {
+    plan_t *c = &A->colony; static int16_t kids[MAX_NODES], ends[MAX_NODES]; int n = 0;
+    if (A->nnodes < RENEW_FROM) return false;
+    memset(kids, 0, (size_t)A->nnodes * sizeof kids[0]);
+    for (int i = 0; i < A->nnodes; i++) if (A->map[i].parent >= 0) kids[A->map[i].parent]++;
+    for (int i = 0; i < A->nnodes; i++) {
+        if (A->map[i].parent < 0 || kids[i] || A->map[i].kind == K_NURSERY) continue;
+        bool recent = false; for (int k = c->nfrontier > 6 ? c->nfrontier - 6 : 0; k < c->nfrontier; k++) recent |= c->frontier[k].id == i;
+        if (!recent) ends[n++] = (int16_t)i;
+    }
+    if (!n) return false;
+    start_fill(A, ends[(int)floor(plan_random(A) * n)]); return true;
+}
+static void refill(farm_t *A, int i) {      /* a worker has tipped one load of soil in: the walls close in */
+    plan_t *c = &A->colony; if (c->fill_node < 0 || c->fill_node != i) return;
+    if (c->fill_left > 0) c->fill_left--;
+    node_t *p = &A->map[i]; double part = c->fill_left / (double)c->fill_total;
+    p->r = (int16_t)maxd(6, jround(c->fill_r * part)); if (c->fill_h) p->height = (int16_t)maxd(5, jround(c->fill_h * part));
+}
+static void finish_fill(farm_t *A) {
+    plan_t *c = &A->colony; int i = c->fill_node, up = A->map[i].parent; node_t *p = &A->map[i];
+    *p = (node_t){.x = p->x, .y = p->y, .parent = -1, .kind = K_FILLED};
+    int n = 0; for (int k = 0; k < c->nspoil; k++) if (c->spoil[k].node != i) c->spoil[n++] = c->spoil[k];
+    c->nspoil = n; c->fill_node = -1; A->ground_rev++;
+    if (up < 0) return;
+    bool kids = false; for (int k = 0; k < A->nnodes; k++) kids |= A->map[k].parent == up;
+    if (A->map[up].kind == K_TUNNEL && !kids) { start_fill(A, up); return; }     /* back to a room or a fork */
+    bool have = false; for (int k = 0; k < c->nfrontier; k++) have |= c->frontier[k].id == up;
+    if (c->nfrontier < 18 && !have) c->frontier[c->nfrontier++] = (tip_t){up, PI / 2, 0, 0};
+}
+static bool path_has(const path_t *p, int i) { for (int k = p->head; k < p->n; k++) if (p->v[k] == i) return true; return false; }
+/* Is any worker in, or on its way through, this part of the nest? */
+static bool busy(const farm_t *A, int i) {
+    for (int k = 0; k < A->nants; k++) {
+        const ant_t *u = &A->ants[k]; const ajob_t *j = &u->job;
+        if (u->node == i || (j->type != J_NONE && (j->to == i || j->parent == i || j->spoil == i || path_has(&j->path, i))) ||
+            (u->brood.stage != B_NONE && (u->brood.origin == i || path_has(&u->brood.path, i)))) return true;
+    }
+    return false;
 }
 
 static void grow(farm_t *A, int food) {
@@ -144,7 +197,7 @@ static void grow(farm_t *A, int food) {
     bool needs_dump = c->ndumps == 0 && c->stage >= 3;
     double root_x, root_y; point(&map[c->root], &root_x, &root_y);
     double left = root_x, right = root_x, deepest = 0;
-    for (int i = 0; i < A->nnodes; i++) { double px, py; point(&map[i], &px, &py); left = mind(left, px); right = maxd(right, px); deepest = maxd(deepest, py); }
+    for (int i = 0; i < A->nnodes; i++) { if (map[i].kind == K_FILLED) continue; double px, py; point(&map[i], &px, &py); left = mind(left, px); right = maxd(right, px); deepest = maxd(deepest, py); }
     double width = right - left; bool young = c->stage < 9;
     bool probe_down = c->stage >= 5 && RAND() < (young ? .16 : .26);
     bool shallow_fork = young && !probe_down;
@@ -173,7 +226,7 @@ static void grow(farm_t *A, int food) {
             double tx = RANGE(FARM_MAP_LEFT + EDGE, FARM_MAP_RIGHT - EDGE), ty = RANGE(30, DEPTH - EDGE);
             int near = -1; double nd = INFINITY;
             for (int i = 0; i < A->nnodes; i++) {
-                if (i == c->root || kids[i] > (map[i].kind == K_TUNNEL ? 1 : 2)) continue;
+                if (i == c->root || map[i].kind == K_FILLED || kids[i] > (map[i].kind == K_TUNNEL ? 1 : 2)) continue;
                 double px, py; point(&map[i], &px, &py);
                 double d = hypot(px - tx, py - ty);
                 if (d < nd) { nd = d; near = i; }
@@ -225,8 +278,9 @@ static void grow(farm_t *A, int food) {
             best.kind = needs_brood ? K_NURSERY : K_SHAFT; best.r = r; best.b = PI / 2;
         }
     }
-    if (!best.ok) {                        /* no room left to dig: rest and look again in an hour */
-        c->njobs = 0; c->waiting = true; c->wait_until = A->time + 3600; return;
+    if (!best.ok) {                        /* no room left to dig: close off an old branch, or look again in an hour */
+        c->njobs = 0; if (renew(A)) return;
+        c->waiting = true; c->wait_until = A->time + 3600; return;
     }
     if (best.t >= 0) {
         tip_t *t = &c->frontier[best.t];
@@ -284,12 +338,14 @@ static int pick_job(farm_t *A, int node, int worker, path_t *path, int *parent_o
 
 static int excavate(farm_t *A, job_t *job, int parent, int worker) {
     plan_t *c = &A->colony;
-    if (job->claim != worker || job->done >= 0 || A->nnodes >= MAX_NODES) return -1;
-    node_t *p = &A->map[A->nnodes];
+    if (job->claim != worker || job->done >= 0) return -1;
+    int index = parent + 1; while (index < A->nnodes && A->map[index].kind != K_FILLED) index++;     /* reuse a refilled spot */
+    if (index >= MAX_NODES) return -1;
+    node_t *p = &A->map[index];
     *p = (node_t){0};
     p->x = job->x; p->y = job->y; p->parent = parent; p->r = job->r; p->kind = job->kind ? job->kind : K_TUNNEL;
     if (job->height) { p->height = job->height; p->shape = job->shape; }
-    int index = A->nnodes++;
+    if (index == A->nnodes) A->nnodes++;
     job->done = index; job->claim = -1;
     if (c->strategy == 2)
         for (int k = 0; k < c->njobs; k++) if (c->jobs[k].parent == job->key) c->jobs[k].activity = job->activity * .45 + 1;
@@ -313,6 +369,7 @@ static void plan_advance(farm_t *A, int food) {
         }
         grow(A, food); return;
     }
+    if (c->fill_node >= 0) { if (c->fill_loads <= 0 && !busy(A, c->fill_node)) finish_fill(A); return; }
     for (int k = 0; k < c->njobs; k++) if (c->jobs[k].done < 0) return;
     if (c->waiting) { if (A->time < c->wait_until) return; c->waiting = false; }
     if (c->njobs) {
@@ -372,7 +429,7 @@ static bool go(ant_t *u, double px, double py, double dt) {
     if (u->y == 0 && py == 0) u->angle = dx < 0 ? PI : 0;
     else if (diff > 1.1) return false;
     int t = u->job.type;
-    double step = mind(dist, u->v * dt * ((t == J_HAUL || t == J_CACHE || t == J_RETURNSEED) ? 0.72 : 1) * (.87 + .13 * cos(2 * u->step)));
+    double step = mind(dist, u->v * dt * ((t == J_HAUL || t == J_FILL || t == J_CACHE || t == J_RETURNSEED) ? 0.72 : 1) * (.87 + .13 * cos(2 * u->step)));
     u->x += (px - u->x) * step / dist; u->y += (py - u->y) * step / dist; u->step += step * .76;
     return false;
 }
@@ -394,7 +451,7 @@ static void prepare_colony(farm_t *A) {
         i = A->nnodes++; cut(A, i);
     }
     plan_t *c = &A->colony; memset(c, 0, sizeof *c);
-    c->root = c->anchor = i; c->last_tip = -1; c->strategy = 0;
+    c->root = c->anchor = i; c->last_tip = -1; c->strategy = 0; c->fill_node = -1;
     A->has_colony = true;
     if (A->queen.room >= 0 && A->queen.room < A->nnodes) { A->map[A->queen.room].kind = K_NURSERY; c->rooms[c->nrooms++] = A->queen.room; }
     for (int id = 0; id < A->nants; id++) {
@@ -507,6 +564,11 @@ static void assign(farm_t *A, ant_t *u) {
 #define HAUL() (back && send_to(A, u, back->node, J_COLLECT) ? (u->job.spoil = back->node, back->worker = u->worker, true) : false)
     if ((A->nants == 1 || u->worker % 3 == 0 || c->nspoil > 7) && HAUL()) return;
     if (u->worker % 3 == 2 && seek_food(A, u)) return;
+    /* A full nest: carry soil from the mound down to the branch being closed, a few workers at a time. */
+    if (c->fill_node >= 0 && c->fill_loads > 0) {
+        int n = 0; for (int k = 0; k < A->nants; k++) n += A->ants[k].job.type == J_LOAD || A->ants[k].job.type == J_FILL;
+        if (n < 4 && send_to(A, u, c->root, J_LOAD)) { u->job.to = c->fill_node; c->fill_loads--; return; }
+    }
     static path_t p; int parent;
     int jk = pick_job(A, u->node, u->worker, &p, &parent);
     if (jk >= 0) {
@@ -592,6 +654,12 @@ static void tick(farm_t *A, ant_t *u, double dt) {
         if (j->rest && j->to == c->root && crowded(A)) patrol(A, u);
         else if (j->rest) { memset(j, 0, sizeof *j); j->type = J_REST; j->wait = work_range(A, 2, 9); j->slot = j->parent = j->spoil = j->to = -1; }
         else j->type = J_NONE;
+    } else if (j->type == J_LOAD) {
+        int to = j->to; if (send_to(A, u, to, J_FILL)) u->job.to = to; else j->type = J_NONE;
+    } else if (j->type == J_FILL) {
+        refill(A, j->to); A->ground_rev++;
+        double wait = work_range(A, 2, 6);
+        if (send_to(A, u, A->map[j->to].parent, J_INSPECT)) u->job.wait = wait; else j->type = J_NONE;
     } else if (j->type == J_SEED) {
         if (A->food > 0) {
             int to = j->to >= 0 ? j->to : (c->npantries ? c->pantries[c->npantries - 1] : -1);

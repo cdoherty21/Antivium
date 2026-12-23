@@ -10,8 +10,8 @@
 
 static int32_t lcg;
 static double lcg_random(void *ctx) { (void)ctx; lcg = (int32_t)(1664525u * (uint32_t)lcg + 1013904223u); return (double)(uint32_t)lcg / 4294967296.0; }
-static const char *KIND[] = {"-", "tunnel", "entrance", "nursery", "pantry", "spoil", "rest", "shaft"};
-static const char *JOB[] = {"-", "join", "relocate", "dig", "collect", "haul", "seed", "pickseed", "returnseed", "cache", "rest", "inspect", "patrol"};
+static const char *KIND[] = {"-", "tunnel", "entrance", "nursery", "pantry", "spoil", "rest", "shaft", "filled"};
+static const char *JOB[] = {"-", "join", "relocate", "dig", "collect", "haul", "seed", "pickseed", "returnseed", "cache", "rest", "inspect", "patrol", "load", "fill"};
 static const char *QS[] = {"entrance", "travel", "orient", "rest", "lay"};
 static void num(double v) { char b[32]; snprintf(b, sizeof b, "%.6f", v); /* JS toFixed(6) then Number() */
     char *e = b + strlen(b) - 1; while (*e == '0') *e-- = 0; if (*e == '.') *e = 0; if (!strcmp(b, "-0")) strcpy(b, "0"); printf("%s", b); }

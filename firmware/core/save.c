@@ -40,6 +40,7 @@ static void write_farm(wr_t *w, const farm_t *A) {
     /* plan */
     WI(c->root); WI(c->stage); WI(c->anchor); WI(c->last_tip); WI(c->since_fork); WI(c->strategy); WI(c->rng);
     w8(w, c->rng_set | c->laid << 1 | c->waiting << 2); WD(c->wait_until);
+    WI(c->fill_node); WI(c->fill_loads); WI(c->fill_left); WI(c->fill_total); WI(c->fill_r); WI(c->fill_h);
     WI(c->njobs);
     for (int i = 0; i < c->njobs; i++) {
         const job_t *j = &c->jobs[i];
@@ -74,13 +75,14 @@ static void write_farm(wr_t *w, const farm_t *A) {
     }
 }
 
-static void read_farm(rd_t *r, farm_t *A) {
+static void read_farm(rd_t *r, farm_t *A, uint32_t version) {
     plan_t *c = &A->colony; queen_t *q = &A->queen; uint8_t f;
     RD(A->time); RD(A->rain); RD(A->next_seeds); RD(A->next_rain);
     RI(A->seed); RI(A->food); RI(A->next_egg_id); RI(A->worker_rng); RI(A->nature_rng);
     f = r8(r); A->worker_rng_set = f & 1; A->nature_rng_set = f >> 1 & 1; A->has_colony = f >> 2 & 1; RD(A->roots[0]);
     RI(c->root); RI(c->stage); RI(c->anchor); RI(c->last_tip); RI(c->since_fork); RI(c->strategy); RI(c->rng);
     f = r8(r); c->rng_set = f & 1; c->laid = f >> 1 & 1; c->waiting = f >> 2 & 1; RD(c->wait_until);
+    c->fill_node = -1; if (version >= 3) { RI(c->fill_node); RI(c->fill_loads); RI(c->fill_left); RI(c->fill_total); RI(c->fill_r); RI(c->fill_h); }
     c->njobs = rcount(r, MAX_JOBS);
     for (int i = 0; i < c->njobs; i++) {
         job_t *j = &c->jobs[i];
@@ -118,9 +120,10 @@ static void read_farm(rd_t *r, farm_t *A) {
 static bool sane(const farm_t *A) {
     const plan_t *c = &A->colony; int n = A->nnodes;
 #define IDX(v) ((v) >= 0 && (v) < n)
-    for (int i = 0; i < n; i++) if (A->map[i].parent >= i || A->map[i].parent < -1 || A->map[i].kind > K_SHAFT) return false;
+    for (int i = 0; i < n; i++) if (A->map[i].parent >= i || A->map[i].parent < -1 || A->map[i].kind > K_FILLED) return false;
     if (A->has_colony) {
         if (!IDX(c->root) || !IDX(c->anchor)) return false;
+        if (c->fill_node >= n || c->fill_node < -1 || (c->fill_node >= 0 && (c->fill_total < 1 || A->map[c->fill_node].parent < 0))) return false;
         for (int i = 0; i < c->njobs; i++) {
             const job_t *j = &c->jobs[i];
             if (j->parent >= i || j->parent < -1 || j->done >= n || j->done < -1 || j->key != i) return false;
@@ -138,7 +141,7 @@ static bool sane(const farm_t *A) {
         if (u->node >= n || u->node < -1) return false;
         for (int i = 0; i < u->job.path.n; i++) if (!IDX(u->job.path.v[i])) return false;
         for (int i = 0; i < u->brood.path.n; i++) if (!IDX(u->brood.path.v[i])) return false;
-        if ((u->job.type == J_HAUL || u->job.type == J_CACHE || u->job.type == J_SEED || u->job.type == J_PICKSEED || u->job.type == J_RETURNSEED) && u->job.to >= n) return false;
+        if ((u->job.type == J_HAUL || u->job.type == J_CACHE || u->job.type == J_SEED || u->job.type == J_PICKSEED || u->job.type == J_RETURNSEED || u->job.type == J_LOAD || u->job.type == J_FILL) && u->job.to >= n) return false;
         if (u->brood.stage != B_NONE && (!IDX(u->brood.origin) || A->queen.room < 0)) return false;
     }
 #undef IDX
@@ -171,9 +174,10 @@ bool save_unpack(farm_t *A, farm_t *tmp, const uint8_t *rec, size_t avail) {
     size_t len = save_check(rec, avail, 0);
     if (!len) return false;
     rd_t r = {rec + SAVE_HEADER, 0, len, false};
-    if (r32(&r) != SAVE_VERSION) return false;
+    uint32_t version = r32(&r);
+    if (version < 2 || version > SAVE_VERSION) return false;
     memset(tmp, 0, sizeof *tmp);             /* read into scratch: never leave a half-read farm behind */
-    read_farm(&r, tmp);
+    read_farm(&r, tmp, version);
     if (r.bad || r.n != len || !sane(tmp)) return false;
     memcpy(A, tmp, sizeof *A);
     farm_reindex(A);

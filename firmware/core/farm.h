@@ -34,8 +34,8 @@
 #define MAX_PATH 1024
 #define MAX_PILES 100
 
-enum { K_NONE = 0, K_TUNNEL, K_ENTRANCE, K_NURSERY, K_PANTRY, K_SPOIL, K_REST, K_SHAFT };
-enum { J_NONE = 0, J_JOIN, J_RELOCATE, J_DIG, J_COLLECT, J_HAUL, J_SEED, J_PICKSEED, J_RETURNSEED, J_CACHE, J_REST, J_INSPECT, J_PATROL };
+enum { K_NONE = 0, K_TUNNEL, K_ENTRANCE, K_NURSERY, K_PANTRY, K_SPOIL, K_REST, K_SHAFT, K_FILLED };
+enum { J_NONE = 0, J_JOIN, J_RELOCATE, J_DIG, J_COLLECT, J_HAUL, J_SEED, J_PICKSEED, J_RETURNSEED, J_CACHE, J_REST, J_INSPECT, J_PATROL, J_LOAD, J_FILL };
 enum { A_ARRIVE = 0, A_READY };
 enum { B_NONE = 0, B_APPROACH, B_CARRY, B_CENTER, B_RETURN };
 enum { Q_ENTRANCE = 0, Q_TRAVEL, Q_ORIENT, Q_REST, Q_LAY };
@@ -67,6 +67,7 @@ typedef struct {
     int32_t root, stage, anchor, last_tip, since_fork, strategy;
     int32_t rng; bool rng_set, laid, waiting;
     double wait_until;       /* waiting: the map had no room left; look again at this time */
+    int32_t fill_node, fill_loads, fill_left, fill_total, fill_r, fill_h;   /* the branch being refilled; fill_node -1: none */
     int32_t njobs, nfrontier, nspoil, npantries, ndumps, nrooms;
     job_t jobs[MAX_JOBS];
     tip_t frontier[MAX_FRONTIER];

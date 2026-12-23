@@ -12,6 +12,18 @@ of its script changed the app last). While it is open it checks for a new versio
 saves the farm, updates and carries on. It keeps a copy so it also opens offline. The farm is saved
 in that browser, separately from farms on a hosted or local-server address.
 
+## Backups
+
+A farm is saved only in the browser it was started in, so clearing that browser's data erases it.
+Open the ☰ menu and choose **Download a backup** to keep a copy as a file. **Load a backup** (in the
+same menu and on the start screen) brings it back in any browser. Files are checked before loading
+and a damaged one never replaces the current farm.
+
+## Public page
+
+https://cdoherty21.github.io/Antivium/ serves the `gh-pages` branch, which holds a copy of `dist/`.
+It does not update by itself: copy `dist/` there to publish a new version.
+
 ## Run offline
 
 From this folder run `python3 -m http.server 8765 --bind 127.0.0.1 --directory dist`

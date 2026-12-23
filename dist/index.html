@@ -6,7 +6,7 @@
 <link rel="icon" type="image/svg+xml" href="./brand/app-icon.svg"><link rel="manifest" href="./manifest.webmanifest">
 <style>
 *{box-sizing:border-box}body{margin:0;overflow:hidden;background:white;color:black;font:bold 16px 'Courier New',monospace;user-select:none}canvas{display:block;image-rendering:pixelated}#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none}button{font:inherit;cursor:pointer;touch-action:manipulation;background:white;color:black;border:2px solid;padding:10px 15px;min-height:42px;letter-spacing:.03em;text-transform:uppercase}button:active{transform:translate(1px,2px)}button:hover,button:focus-visible,.black,[aria-pressed=true]{color:white;background:black;border-color:black}.black:hover{outline:2px solid black;outline-offset:3px}
-#start{position:absolute;top:0;left:0;width:100%;height:85%;display:flex;align-items:center;justify-content:center;overflow:auto}main{width:min(86vw,490px);text-align:center;margin:auto;padding:16px 0}h1{margin:0}p{font-weight:normal;line-height:1.5}#label{margin:9% 0 3%;letter-spacing:.13em;text-transform:uppercase;font-size:14px}#numbers{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}#numbers button{padding:0;font-size:17px}#create,#resume,dialog button{width:100%;margin-top:18px;height:52px}#create{box-shadow:4px 4px white,6px 6px black}header{position:absolute;display:flex;align-items:center;gap:8px}header{top:max(12px,env(safe-area-inset-top));left:3%;right:3%;justify-content:space-between}#read{font-size:14px;white-space:nowrap}#menu{padding:6px 10px}dialog{width:min(90%,360px);padding:24px;border:3px solid;box-shadow:6px 6px black;text-align:center}dialog::backdrop{background:#0008}dialog h2{margin:0}#toast{position:absolute;bottom:92px;background:black;color:white;padding:8px 12px;left:50%;transform:translateX(-50%);width:max-content;max-width:94%;text-align:center;pointer-events:none}#toast:empty,[hidden]{display:none!important}@media(max-width:510px){#numbers{grid-template-columns:repeat(5,1fr);gap:6px}#numbers button{min-height:43px}#read{font-size:12px}}@media(max-height:650px){main{width:min(82vw,360px)}#label{margin-top:5%}#create,#resume{height:42px;margin-top:10px}}@media(max-height:480px){#start{height:90%}header{top:max(3px,env(safe-area-inset-top))}}
+#start{position:absolute;top:0;left:0;width:100%;height:85%;display:flex;align-items:center;justify-content:center;overflow:auto}main{width:min(86vw,490px);text-align:center;margin:auto;padding:16px 0}h1{margin:0}p{font-weight:normal;line-height:1.5}#label{margin:9% 0 3%;letter-spacing:.13em;text-transform:uppercase;font-size:14px}#numbers{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}#numbers button{padding:0;font-size:17px}#create,#resume,#load,dialog button{width:100%;margin-top:18px;height:52px}#create{box-shadow:4px 4px white,6px 6px black}header{position:absolute;display:flex;align-items:center;gap:8px}header{top:max(12px,env(safe-area-inset-top));left:3%;right:3%;justify-content:space-between}#read{font-size:14px;white-space:nowrap}#menu{padding:6px 10px}dialog{width:min(90%,360px);padding:24px;border:3px solid;box-shadow:6px 6px black;text-align:center}dialog::backdrop{background:#0008}dialog h2{margin:0}#toast{position:absolute;bottom:92px;background:black;color:white;padding:8px 12px;left:50%;transform:translateX(-50%);width:max-content;max-width:94%;text-align:center;pointer-events:none}#toast:empty,[hidden]{display:none!important}@media(max-width:510px){#numbers{grid-template-columns:repeat(5,1fr);gap:6px}#numbers button{min-height:43px}#read{font-size:12px}}@media(max-height:650px){main{width:min(82vw,360px)}#label{margin-top:5%}#create,#resume{height:42px;margin-top:10px}}@media(max-height:480px){#start{height:90%}header{top:max(3px,env(safe-area-inset-top))}}
 #controls{position:absolute;right:max(12px,calc(env(safe-area-inset-right) + 8px));bottom:max(12px,calc(env(safe-area-inset-bottom) + 8px));display:grid;justify-items:end;gap:6px;z-index:1;max-width:calc(100% - max(24px,calc(env(safe-area-inset-left) + env(safe-area-inset-right) + 24px)))}
 #controls-toggle,#control-panel{background:white;border:2px solid black;box-shadow:2px 2px black,0 0 0 1px white}
 #controls-toggle{min-height:44px;padding:7px 10px;font-size:14px}
@@ -40,7 +40,7 @@ html.appliance #view{cursor:none}
 <section id=start><main>
 <h1 id=logo><img class=brand-art src="./brand/antivium-approved.png" width=2172 height=724 alt="ANTIVIUM" fetchpriority=high></h1>
 <div id=label>Starting workers</div><div id=numbers></div>
-<button id=create class=black>Create colony</button><button id=resume hidden>Continue colony</button>
+<button id=create class=black>Create colony</button><button id=resume hidden>Continue colony</button><button id=load>Load a backup</button><input id=file type=file accept=".json,application/json" hidden>
 </main></section>
 <header hidden><div id=read title="Workers, queen, brood, rooms"></div><button id=menu aria-label="Colony menu">☰</button></header>
 <section id=controls hidden aria-label="ANTIVIUM controls">
@@ -54,7 +54,7 @@ html.appliance #view{cursor:none}
 <div id=boot hidden><img class=brand-art src="./brand/logo-black-transparent.svg" width=1618 height=295 alt="ANTIVIUM"></div>
 <div id=bar hidden></div><div id=shade><p hidden>DEMO · HOLD P TO TURN ON · HOLD R TO RESET</p></div>
 <dialog id=dlg></dialog><div id=toast role=status></div>
-<script src="./queen.js"></script><script src="./colony.js"></script><script src="./appliance.js"></script><script>
+<script src="./queen.js"></script><script src="./colony.js"></script><script src="./appliance.js"></script><script src="./backup.js"></script><script>
 const $=id=>document.getElementById(id),view=$('view'),ctx=view.getContext('2d'),bg=document.createElement('canvas'),b=bg.getContext('2d'),dlg=$('dlg'),key='antarium-mono-1',tau=2*Math.PI
 const P=ColonyPlan,W=P.W,H=P.GROUND+P.DEEP,Y=P.GROUND,CLOCK=P.CLOCK;
 let A=null,N=5,paused=false,menu=true,hidden=false,controlsOpen=false,T=0,timer,old=false,VW=540,VH=400,dirty=true,bounds,cam;
@@ -109,13 +109,14 @@ function measure(){
  if(A)A.map.forEach((p,i)=>indexCut(p,i))
 }
 function indexCut(p,i){
+ if(p.kind==='filled')return;
  const extent=Math.max(25,Math.ceil((p.r||7)*1.15));
  const [x,y]=xy(p), parent=Number.isInteger(p.parent)?A.map[p.parent]:null,[px,py]=parent?xy(parent):[x,y];
  bounds.left=Math.min(bounds.left,x-(p.r||7));bounds.right=Math.max(bounds.right,x+(p.r||7));bounds.bottom=Math.max(bounds.bottom,y+(p.r||7));
  for(let a=Math.floor((Math.min(x,px)-extent)/chunk);a<=Math.floor((Math.max(x,px)+extent)/chunk);a++)
  for(let b=Math.floor((Math.min(y,py)-extent)/chunk);b<=Math.floor((Math.max(y,py)+extent)/chunk);b++){const k=a+','+b;let v=spatial.get(k);if(!v)spatial.set(k,v=[]);v.push(i)}
 }
-function cut(p){if(A&&A.map.at(-1)===p&&p!==indexedLast){indexCut(p,A.map.length-1);indexedLast=p}dirty=true}
+function cut(p,i=A.map.length-1){if(A&&A.map[i]===p&&p!==indexedLast){indexCut(p,i);indexedLast=p}dirty=true}
 let indexedLast;
 function terrain(){measure();indexedLast=A?.map.at(-1);dirty=true}
 function transform(g){g.setTransform(cam.z,0,0,cam.z,VW/2-cam.x*cam.z,VH/2-cam.y*cam.z)}
@@ -142,7 +143,7 @@ function viewButtons(){
 // The mound over the entrance is the soil the ants have carried up. It grows with the nest and stops
 // at a size that suits the whole-farm view.
 const MOUND_W=46,MOUND_K=.05
-function mound(){let s=0;for(const p of A.map){const r=p.r||7;s+=r*r}
+function mound(){let s=0;for(const p of A.map){if(p.kind==='filled')continue;const r=p.r||7;s+=r*r}
  const w=Math.min(MOUND_W,Math.sqrt(s*MOUND_K));return {x:W*(A.roots[0]??.5),w,h:w*.36}}
 // Surface seeds lie in a heap on the ground just past the mound's right foot.
 function seedX(i){const m=mound();return m.x+m.w+20+heapSpot(i,12,3,2.2,1)[0]}
@@ -175,6 +176,7 @@ function renderGround(){
  b.beginPath()
  for(const i of visible){
   const p=A.map[i], [x,y]=xy(p),r=p.r||7;
+  if(p.kind==='filled')continue;
   if(!p.shape){b.moveTo(x+r,y);b.arc(x,y,r,0,tau);continue}
   // A flattened, slightly lobed chamber with reproducible pixel edges.
   const phase=(p.shape%607)/96.6;
@@ -247,7 +249,29 @@ function create(){
 function dialog(html){dlg.innerHTML=html+'<button onclick="dlg.close()">Cancel</button>';dlg.showModal()}
 $('create').onclick=()=>{if(A)dialog('<h2>Replace colony?</h2><p>Your current tunnels and ants will be replaced.</p><button class=black onclick="dlg.close();create()">Start fresh</button>');else create()}
 $('resume').onclick=run
-$('menu').onclick=()=>dialog('<h2><img class="brand-art settings-brand" src="./brand/wordmark-black.svg" width="1304" height="168" alt="ANTIVIUM">Colony settings</h2><p>'+A.ants.length+' workers · 1 queen<br>'+A.eggs.length+' brood · '+A.map.length+' digs<br>'+A.food+' food on the surface</p><button class=black onclick="dlg.close()">Resume</button><button onclick="store();dlg.close();menu=true;ui();size()">Start menu</button><button onclick="if(store())say(\'Saved in this browser\');dlg.close()">Save now</button>')
+$('menu').onclick=()=>dialog('<h2><img class="brand-art settings-brand" src="./brand/wordmark-black.svg" width="1304" height="168" alt="ANTIVIUM">Colony settings</h2><p>'+A.ants.length+' workers · 1 queen<br>'+A.eggs.length+' brood · '+A.map.length+' digs<br>'+A.food+' food on the surface</p><button class=black onclick="dlg.close()">Resume</button><button onclick="store();dlg.close();menu=true;ui();size()">Start menu</button><button onclick="if(store())say(\'Saved in this browser\');dlg.close()">Save now</button><button onclick="dlg.close();backup()">Download a backup</button><button onclick="dlg.close();$(\'file\').click()">Load a backup</button>')
+// Backups: the farm lives only in this browser, so let its owner keep a copy as a file.
+function backup(){
+ const link=document.createElement('a'),url=URL.createObjectURL(new Blob([AntBackup.pack(A,new Date().toISOString())],{type:'application/json'}))
+ link.href=url;link.download='antivium-farm-day-'+dayNumber()+'.json';document.body.append(link);link.click();link.remove()
+ setTimeout(()=>URL.revokeObjectURL(url),60000);say('Backup downloaded')
+}
+let incoming=null
+function restore(){
+ const kept=A;A=incoming;incoming=null
+ // A dry run on the loaded farm: if anything in it cannot work, the current farm stays.
+ try{ensureQueen();for(let i=0;i<40;i++)stepColony(.05)}catch{A=kept;terrain();ui();say('That backup is damaged');return}
+ run();say('Backup loaded · day '+dayNumber())
+}
+$('load').onclick=()=>$('file').click()
+$('file').onchange=async()=>{
+ const file=$('file').files[0];$('file').value='';if(!file)return
+ let text='';try{if(file.size<8e6)text=await file.text()}catch{}
+ incoming=AntBackup.unpack(text)
+ if(!incoming){say('That is not an ANTIVIUM backup');return}
+ if(!A){restore();return}
+ dialog('<h2>Load this backup?</h2><p>Day '+(Math.floor(incoming.time/CLOCK.day)+1)+' · '+incoming.ants.length+' workers.<br>It replaces your current farm (day '+dayNumber()+').</p><button class=black onclick="dlg.close();restore()">Load backup</button>')
+}
 $('pause').onclick=()=>{paused=!paused;ui()}
 $('feed').onclick=()=>{A.food=Math.min(A.food+10,50);say('Seeds added for the foragers')}
 $('rain').onclick=()=>{A.rain=90;say('Soil is moist')}
@@ -263,7 +287,7 @@ view.onclick=e=>{
    return say(p.kind==='nursery'?'Nursery · '+A.eggs.length+' brood':p.kind==='pantry'?'Pantry · '+(p.seeds||0)+' stored seeds':p.kind==='spoil'?'Soil chamber · '+(p.deposits||0)+' loads': 'Rest chamber');
   }
  }
- say(A.ants.filter(u=>u.job?.type==='dig').length+' digging · '+(A.colony?.rooms.length||0)+' rooms')
+ say(A.colony?.fill?'Refilling an old tunnel to dig a new one':A.ants.filter(u=>u.job?.type==='dig').length+' digging · '+(A.colony?.rooms.length||0)+' rooms')
 }
 function steer(u,a,dt){let diff=Math.atan2(Math.sin(a-u.angle),Math.cos(a-u.angle));u.angle+=clamp(diff,-9*dt,9*dt);return Math.abs(diff)}
 function go(u,p,dt){
@@ -271,7 +295,7 @@ function go(u,p,dt){
  if(dist<.7){u.x=p.x;u.y=p.y;return true}
  let diff=steer(u,Math.atan2(dy,dx),dt)
  if(u.y===0&&p.y===0)u.angle=dx<0?Math.PI:0;else if(diff>1.1)return false
- let step=Math.min(dist,u.v*dt*(['haul','cache','returnseed'].includes(u.job?.type)?0.72:1)*(.87+.13*Math.cos(2*u.step)))
+ let step=Math.min(dist,u.v*dt*(['haul','fill','cache','returnseed'].includes(u.job?.type)?0.72:1)*(.87+.13*Math.cos(2*u.step)))
  u.x+=(p.x-u.x)*step/dist;u.y+=(p.y-u.y)*step/dist;u.step+=step*.76
  return false
 }
@@ -349,6 +373,8 @@ function assign(u){
  // In small colonies one ant can do every job; larger colonies overlap hauling and excavation.
  if((A.ants.length===1||u.worker%3===0||c.spoil.length>7)&&haul())return;
  if(u.worker%3===2&&seekFood(u,c))return;
+ // A full nest: carry soil from the mound down to the branch being closed, a few workers at a time.
+ if(c.fill?.loads>0&&A.ants.filter(a=>a.job?.type==='load'||a.job?.type==='fill').length<4&&sendTo(u,c.root,'load',{to:c.fill.node})){c.fill.loads--;return}
  const job=P.pickJob(c,A.map,u.node,u.worker);
  if(job){u.job={type:'dig',path:job.path,slot:job.j.key,parent:job.parent,wait:P.scoopSeconds(workRandom()),pelletPace:true};return;}
  if(haul()||seekFood(u,c))return;
@@ -396,7 +422,7 @@ function tick(u,dt){
    if(goal.pellets>=P.pelletCount(goal)){
     goal.hauled=true;
     const result=P.excavate(c,A.map,goal,j.parent,u.worker);
-    if(result)cut(result.p)
+    if(result)cut(result.p,result.index)
    }else delete goal.claim;
    // The worker takes this pellet away before the next scoop; another worker can take over.
    const target=haulTarget(c,u.node);
@@ -415,6 +441,11 @@ function tick(u,dt){
   // A digger back on the surface hands its turn to a waiting worker while the tunnels are still small.
   if(j.rest&&j.to===c.root&&crowded())patrol(u)
   else if(j.rest)u.job={type:'rest',path:[],wait:workRange(2,9)};else delete u.job
+ }else if(j.type==='load'){
+  if(!sendTo(u,j.to,'fill',{to:j.to}))delete u.job;
+ }else if(j.type==='fill'){
+  P.refill(c,A.map,j.to);dirty=true;
+  if(!sendTo(u,A.map[j.to].parent,'inspect',{wait:workRange(2,6)}))delete u.job;
  }else if(j.type==='seed'){
   if(A.food>0)u.job={type:'pickseed',path:[],to:j.to??c.pantries.at(-1),x:seedX(A.food-1)/W};
   else delete u.job
@@ -425,10 +456,11 @@ function tick(u,dt){
  }else delete u.job
 }
 function drawRooms(){
- for(const id of A.colony?.rooms||[]){
+ const f=A.colony?.fill;
+ for(const id of f?[...A.colony.rooms,f.node]:A.colony?.rooms||[]){
   const room=A.map[id];if(!room)continue;
   const [x,y]=xy(room);
-  const count=room.deposits||room.seeds||0,floor=y+(room.height||room.r||7)*.62;
+  const count=Math.ceil((room.deposits||room.seeds||0)*(id===f?.node?f.left/f.total:1)),floor=y+(room.height||room.r||7)*.62;
   ctx.fillStyle='black';
   for(let i=0;i<count;i++){const [dx,dy,h]=heapSpot(i,5,3.6,2.6,id);
    if(room.kind==='pantry'){if(h&4)disk(ctx,x+dx,floor+dy,2,1);else disk(ctx,x+dx,floor+dy,1,2)}else dot(ctx,x+dx,floor+dy,2);
@@ -543,9 +575,11 @@ function matureBrood(){
  const p=A.map[q.room], worker=Math.max(-1,...A.ants.map((u,i)=>u.worker??i))+1;
  A.ants.push({x:p.x,y:p.y,root:0,node:q.room,worker,state:'ready',angle:0,step:0,v:workRange(23,35)});
 }
+// Is any worker in, or on its way through, this part of the nest?
+function busy(i){return A.ants.some(u=>u.node===i||u.job&&(u.job.to===i||u.job.parent===i||u.job.spoil===i||u.job.path.includes(i))||u.brood&&(u.brood.origin===i||u.brood.path.includes(i)))}
 function stepColony(dt){
  A.time+=dt;A.rain=Math.max(0,A.rain-dt);if(APPLIANCE)AntAppliance.nature(A);prepareColony();
- if(A.colony)P.advance(A.colony,A.map,A.seed,{food:A.food,time:A.time});
+ if(A.colony&&P.advance(A.colony,A.map,A.seed,{food:A.food,time:A.time,busy}))terrain();
  tickQueen(dt);for(let u of A.ants)tick(u,dt);matureBrood()
 }
 let last=performance.now()
@@ -565,7 +599,7 @@ function frame(t){
  for(let u of A.ants){let [x,y]=xy(u),q=u.job?.type==='dig'&&!u.job.path.length&&A.time%4<1.35?Math.sin(A.time*13)*.65:0
  const lane=u.job?.path?.length&&u.y>.004?1.9:0, px=x+Math.cos(u.angle)*q-Math.sin(u.angle)*lane;
  const py=y-(5.5*ANT+moundAt(mnd,x))*Math.max(0,1-u.y*(H-Y)/10)+q+Math.cos(u.angle)*lane
- insect(ctx,px,py,u.angle,u.step,A.time,!u.brood&&u.job?.type==='haul')
+ insect(ctx,px,py,u.angle,u.step,A.time,!u.brood&&(u.job?.type==='haul'||u.job?.type==='fill'))
  if(u.brood?.stage==='carry')paintEgg(ctx,px+Math.cos(u.angle)*8*ANT,py+Math.sin(u.angle)*8*ANT)
  if(['returnseed','cache'].includes(u.job?.type)){ctx.fillStyle='black';disk(ctx,px+Math.cos(u.angle)*8*ANT,py+Math.sin(u.angle)*8*ANT,2,1)}}
  paintQueen();paintDay()
